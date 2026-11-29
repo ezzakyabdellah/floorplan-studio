@@ -1,3 +1,5 @@
+pub mod project;
+
 use serde::Serialize;
 use ts_rs::TS;
 

@@ -1,3 +1,4 @@
+pub mod projects_repo;
 use crate::error::{AppError, ErrorCode};
 use rusqlite::Connection;
 use rusqlite_migration::{Migrations, M};

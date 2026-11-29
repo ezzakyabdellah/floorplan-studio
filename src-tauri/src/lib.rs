@@ -51,6 +51,17 @@ pub fn run() {
             commands::secrets_status,
             commands::secrets_set_gemini_key,
             commands::secrets_clear_gemini_key,
+            commands::projects_list,
+            commands::project_get,
+            commands::project_create,
+            commands::project_save,
+            commands::project_rename,
+            commands::project_duplicate,
+            commands::project_delete,
+            commands::revisions_list,
+            commands::revision_create,
+            commands::revision_restore,
+            commands::legacy_import_stair_library,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

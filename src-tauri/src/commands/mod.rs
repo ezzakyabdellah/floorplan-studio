@@ -1,8 +1,9 @@
 use crate::db::{self, Db};
 use crate::error::{AppError, ErrorCode};
+use crate::models::project::{LegacyImportResult, Project, ProjectCreate, ProjectKind, ProjectSave, ProjectSummary, Revision};
 use crate::models::AppInfo;
 use crate::services::secrets::{self, KeyStore, KeyringStore, SecretsStatus};
-use crate::services::settings;
+use crate::services::{projects, settings};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use tauri::State;
@@ -62,4 +63,72 @@ pub fn secrets_set_gemini_key(key: String) -> Result<SecretsStatus, AppError> {
 pub fn secrets_clear_gemini_key() -> Result<SecretsStatus, AppError> {
     KeyringStore.clear()?;
     Ok(secrets::status(&KeyringStore, secrets::env_gemini_key()))
+}
+
+// ---- Projects & revisions ----
+
+#[tauri::command]
+pub fn projects_list(db: State<'_, Db>, kind: Option<ProjectKind>) -> Result<Vec<ProjectSummary>, AppError> {
+    let conn = lock(&db)?;
+    projects::list(&conn, kind)
+}
+
+#[tauri::command]
+pub fn project_get(db: State<'_, Db>, id: String) -> Result<Project, AppError> {
+    let conn = lock(&db)?;
+    projects::get(&conn, &id)
+}
+
+#[tauri::command]
+pub fn project_create(db: State<'_, Db>, input: ProjectCreate) -> Result<Project, AppError> {
+    let conn = lock(&db)?;
+    projects::create(&conn, input)
+}
+
+#[tauri::command]
+pub fn project_save(db: State<'_, Db>, input: ProjectSave) -> Result<ProjectSummary, AppError> {
+    let conn = lock(&db)?;
+    projects::save(&conn, input)
+}
+
+#[tauri::command]
+pub fn project_rename(db: State<'_, Db>, id: String, name: String) -> Result<ProjectSummary, AppError> {
+    let conn = lock(&db)?;
+    projects::rename(&conn, &id, &name)
+}
+
+#[tauri::command]
+pub fn project_duplicate(db: State<'_, Db>, id: String, name: Option<String>) -> Result<Project, AppError> {
+    let mut conn = lock(&db)?;
+    projects::duplicate(&mut conn, &id, name)
+}
+
+#[tauri::command]
+pub fn project_delete(db: State<'_, Db>, id: String) -> Result<(), AppError> {
+    let conn = lock(&db)?;
+    projects::delete(&conn, &id)
+}
+
+#[tauri::command]
+pub fn revisions_list(db: State<'_, Db>, project_id: String) -> Result<Vec<Revision>, AppError> {
+    let conn = lock(&db)?;
+    projects::revisions_list(&conn, &project_id)
+}
+
+#[tauri::command]
+pub fn revision_create(db: State<'_, Db>, project_id: String, label: String) -> Result<Revision, AppError> {
+    let conn = lock(&db)?;
+    projects::revision_create(&conn, &project_id, &label)
+}
+
+#[tauri::command]
+pub fn revision_restore(db: State<'_, Db>, revision_id: String) -> Result<Project, AppError> {
+    let conn = lock(&db)?;
+    projects::revision_restore(&conn, &revision_id)
+}
+
+#[tauri::command]
+pub fn legacy_import_stair_library(db: State<'_, Db>, raw: Value) -> Result<LegacyImportResult, AppError> {
+    let mut conn = lock(&db)?;
+    projects::legacy_import_stair_library(&mut conn, &raw)
 }
