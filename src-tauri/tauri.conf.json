@@ -31,7 +31,7 @@
         "style-src": "'self' 'unsafe-inline'",
         "img-src": "'self' asset: http://asset.localhost blob: data:",
         "font-src": "'self' data:",
-        "connect-src": "'self' ipc: http://ipc.localhost http://localhost:11434 http://127.0.0.1:11434 https://generativelanguage.googleapis.com",
+        "connect-src": "'self' ipc: http://ipc.localhost",
         "worker-src": "'self' blob:",
         "object-src": "'none'",
         "base-uri": "'self'",

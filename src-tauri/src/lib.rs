@@ -1,4 +1,9 @@
-mod config;
+mod commands;
+mod db;
+mod error;
+mod models;
+
+use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -6,33 +11,25 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_http::init())
         .setup(|app| {
-            match config::ensure_env_file(app.handle()) {
-                Ok(path) => {
-                    println!("[config] Environment file: {}", path.display());
-                    match config::read_app_env(app.handle()) {
-                        Ok(env) if env.missing_keys.is_empty() => {
-                            println!("[config] Required keys are configured.");
-                        }
-                        Ok(env) => {
-                            eprintln!(
-                                "[config] Missing required keys: {}",
-                                env.missing_keys.join(", ")
-                            );
-                        }
-                        Err(error) => {
-                            eprintln!("[config] Could not read environment file: {error}");
-                        }
-                    }
+            let path = app.path().app_local_data_dir()?.join("floorplan-studio.db");
+            match db::open(&path) {
+                Ok(db) => {
+                    app.manage(db);
+                    app.manage(commands::StartupError(None));
                 }
-                Err(error) => {
-                    eprintln!("[config] Could not prepare environment file: {error}");
+                Err(e) => {
+                    // Never panic on DB failure: surface path + message to the UI.
+                    app.manage(commands::StartupError(Some(format!(
+                        "{} ({})",
+                        e.message,
+                        path.display()
+                    ))));
                 }
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![config::get_app_env])
+        .invoke_handler(tauri::generate_handler![commands::app_info, commands::startup_error])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

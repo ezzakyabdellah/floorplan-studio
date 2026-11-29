@@ -14,9 +14,9 @@ export default defineConfig({
         "src/**/*.test.ts",
         "src/**/*.d.ts",
         "src/**/*.onnx.test.ts",
-        "src/components/**",
+        "src/features/**", "src/app/**", "src/shared/**",
         "src/main.tsx",
-        "src/App.tsx",
+        
         "src/types/**",
         "src/samples/**",
       ],

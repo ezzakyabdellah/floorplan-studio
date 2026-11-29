@@ -15,13 +15,6 @@
     },
     "dialog:allow-open",
     "dialog:allow-save",
-    {
-      "identifier": "http:default",
-      "allow": [
-        { "url": "http://localhost:11434/**" },
-        { "url": "http://127.0.0.1:11434/**" }
-      ]
-    },
     "fs:default",
     "fs:allow-open",
     "fs:allow-applocaldata-read",
