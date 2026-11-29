@@ -12,6 +12,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .manage(commands::ai::AiState::production())
         .setup(|app| {
             let path = app.path().app_local_data_dir()?.join("floorplan-studio.db");
             match db::open(&path) {
@@ -62,6 +63,12 @@ pub fn run() {
             commands::revision_create,
             commands::revision_restore,
             commands::legacy_import_stair_library,
+            commands::ai::ai_generate,
+            commands::ai::ai_cancel,
+            commands::ai::ai_status,
+            commands::ai::ai_log_list,
+            commands::ai::ai_log_export,
+            commands::ai::ai_log_import_legacy,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -3,6 +3,7 @@ use rusqlite::{params, Connection};
 use serde_json::{json, Map, Value};
 
 pub const MIGRATION_FLAG: &str = "migration.localStorageV1";
+pub const AI_LOG_MIGRATION_FLAG: &str = "migration.aiLogV1";
 
 type Validator = fn(&Value) -> bool;
 
@@ -33,6 +34,7 @@ const REGISTRY: &[Def] = &[
     Def { key: "ai.geminiModel", default: || json!("gemini-4-hydrogen"), valid: non_empty_str },
     Def { key: "ai.geminiFastModel", default: || json!("gemini-3.5-flash-lite"), valid: non_empty_str },
     Def { key: MIGRATION_FLAG, default: || json!(false), valid: |v| v.is_boolean() },
+    Def { key: AI_LOG_MIGRATION_FLAG, default: || json!(false), valid: |v| v.is_boolean() },
 ];
 
 fn def(key: &str) -> Option<&'static Def> {

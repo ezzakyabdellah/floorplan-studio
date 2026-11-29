@@ -1,3 +1,4 @@
+pub mod ai_log_repo;
 pub mod projects_repo;
 use crate::error::{AppError, ErrorCode};
 use rusqlite::Connection;

@@ -9,6 +9,7 @@ export const settingsSchema = z.object({
   "ai.geminiModel": z.string().min(1),
   "ai.geminiFastModel": z.string().min(1),
   "migration.localStorageV1": z.boolean(),
+  "migration.aiLogV1": z.boolean(),
 });
 
 export type Settings = z.infer<typeof settingsSchema>;
@@ -23,6 +24,7 @@ export const DEFAULT_SETTINGS: Settings = {
   "ai.geminiModel": "gemini-4-hydrogen",
   "ai.geminiFastModel": "gemini-3.5-flash-lite",
   "migration.localStorageV1": false,
+  "migration.aiLogV1": false,
 };
 
 export const secretsStatusSchema = z.object({

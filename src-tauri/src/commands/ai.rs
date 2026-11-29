@@ -1,0 +1,172 @@
+use crate::db::Db;
+use crate::error::{AppError, ErrorCode};
+use crate::services::ai::router::{self, AiConfig, Clients, Registry};
+use crate::services::ai::{self, AiGenerateRequest, AiResult, AiStatus, Provider};
+use crate::services::ai_log::{self, AiLogEntry};
+use crate::services::projects::now_iso;
+use crate::services::secrets::{self, KeyringStore};
+use crate::services::settings;
+use serde::Deserialize;
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager, State};
+use ts_rs::TS;
+
+pub struct AiState {
+    pub clients: Clients,
+    pub registry: Registry,
+}
+
+impl AiState {
+    pub fn production() -> Self {
+        Self { clients: Clients::production(), registry: Registry::default() }
+    }
+}
+
+struct Resolved {
+    cfg: AiConfig,
+    provider: Provider,
+    key: Option<String>,
+    keyring_error: Option<AppError>,
+}
+
+fn lock(db: &Db) -> Result<std::sync::MutexGuard<'_, rusqlite::Connection>, AppError> {
+    db.conn.lock().map_err(|_| AppError::new(ErrorCode::Storage, "Database lock poisoned"))
+}
+
+fn resolve(db: &Db) -> Result<Resolved, AppError> {
+    let all = {
+        let conn = lock(db)?;
+        settings::get_all(&conn)?
+    };
+    let text = |k: &str| all.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+    let cfg = AiConfig { preference: text("ai.providerPreference"), gemini_model: text("ai.geminiModel"), gemini_fast_model: text("ai.geminiFastModel") };
+    let (key, keyring_error) = match secrets::resolve_gemini_key(&KeyringStore, secrets::env_gemini_key()) {
+        Ok(found) => (found.map(|(k, _)| k), None),
+        Err(e) => (None, Some(e)),
+    };
+    let provider = router::resolve_provider(&cfg.preference, key.is_some());
+    Ok(Resolved { cfg, provider, key, keyring_error })
+}
+
+/// Logging failures are swallowed so they can never fail a request.
+fn log_outcome(db: &Db, operation: &str, provider: Provider, model: &str, result: &Result<AiResult, AppError>) {
+    let Ok(conn) = db.conn.lock() else { return };
+    let ts = now_iso();
+    let _ = match result {
+        Ok(r) => ai_log::record(&conn, &ts, operation, provider.as_str(), &r.model, Ok(&r.text)),
+        Err(e) => ai_log::record(&conn, &ts, operation, provider.as_str(), model, Err(&e.message)),
+    };
+}
+
+#[tauri::command]
+pub async fn ai_generate(
+    db: State<'_, Db>,
+    ai: State<'_, AiState>,
+    req: AiGenerateRequest,
+    on_chunk: Channel<String>,
+) -> Result<AiResult, AppError> {
+    let request_id = req.request_id.clone();
+    let valid = ai::validate(req)?;
+    let resolved = resolve(&db)?;
+    let model_label = valid.model.clone().unwrap_or_else(|| match resolved.provider {
+        Provider::Gemini => resolved.cfg.gemini_model.clone(),
+        Provider::Ollama => "ollama".to_string(),
+    });
+    let cancel = ai.registry.register(&request_id)?;
+
+    let result = if resolved.provider == Provider::Gemini && resolved.key.is_none() && resolved.keyring_error.is_some() {
+        Err(resolved.keyring_error.clone().expect("checked"))
+    } else {
+        let send = move |chunk: &str| {
+            let _ = on_chunk.send(chunk.to_string());
+        };
+        router::execute(&ai.clients, &resolved.cfg, resolved.provider, resolved.key.as_deref(), &valid, &cancel, &send).await
+    };
+
+    ai.registry.finish(&request_id);
+    log_outcome(&db, &valid.operation, resolved.provider, &model_label, &result);
+    result
+}
+
+#[tauri::command]
+pub fn ai_cancel(ai: State<'_, AiState>, request_id: String) -> bool {
+    ai.registry.cancel(&request_id)
+}
+
+#[tauri::command]
+pub async fn ai_status(db: State<'_, Db>, ai: State<'_, AiState>) -> Result<AiStatus, AppError> {
+    let resolved = resolve(&db)?;
+    Ok(router::status(&ai.clients, &resolved.cfg, resolved.provider, resolved.key.is_some()).await)
+}
+
+#[derive(Debug, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "../../src/infra/ipc/generated/")]
+pub struct AiLogQuery {
+    pub limit: Option<i64>,
+    pub before: Option<i64>,
+}
+
+#[tauri::command]
+pub fn ai_log_list(db: State<'_, Db>, query: AiLogQuery) -> Result<Vec<AiLogEntry>, AppError> {
+    let conn = lock(&db)?;
+    ai_log::list(&conn, query.limit, query.before)
+}
+
+/// `path` comes from the native save dialog. It must be absolute, end in .jsonl, and sit in an existing folder.
+fn checked_export_path(path: &str) -> Result<PathBuf, AppError> {
+    let p = Path::new(path);
+    let ext_ok = p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("jsonl"));
+    if !p.is_absolute() || !ext_ok || !p.parent().is_some_and(Path::is_dir) || p.is_dir() {
+        return Err(AppError::new(ErrorCode::Validation, "Choose a .jsonl file in an existing folder."));
+    }
+    Ok(p.to_path_buf())
+}
+
+#[tauri::command]
+pub fn ai_log_export(db: State<'_, Db>, path: String) -> Result<(), AppError> {
+    let target = checked_export_path(&path)?;
+    let text = {
+        let conn = lock(&db)?;
+        ai_log::export_jsonl(&conn)?
+    };
+    std::fs::write(target, text)?;
+    Ok(())
+}
+
+/// One-shot import of the legacy JSONL file and the WebView's localStorage copy (guarded by a settings flag).
+#[tauri::command]
+pub fn ai_log_import_legacy(app: AppHandle, db: State<'_, Db>, local_storage_text: Option<String>) -> Result<u32, AppError> {
+    let mut conn = lock(&db)?;
+    if settings::get_all(&conn)?.get(settings::AI_LOG_MIGRATION_FLAG) == Some(&Value::Bool(true)) {
+        return Ok(0);
+    }
+    let file_text = app
+        .path()
+        .app_local_data_dir()
+        .ok()
+        .and_then(|d| std::fs::read_to_string(d.join("ai-logs").join("ai-log.jsonl")).ok())
+        .unwrap_or_default();
+    let local = local_storage_text.unwrap_or_default();
+    let imported = ai_log::import_legacy(&mut conn, &[&file_text, &local])?;
+    settings::set(&conn, settings::AI_LOG_MIGRATION_FLAG, &Value::Bool(true))?;
+    Ok(imported)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn export_path_rules() {
+        let dir = tempfile::tempdir().unwrap();
+        let good = dir.path().join("log.jsonl");
+        assert!(checked_export_path(good.to_str().unwrap()).is_ok());
+        assert!(checked_export_path(dir.path().join("log.txt").to_str().unwrap()).is_err());
+        assert!(checked_export_path("relative.jsonl").is_err());
+        assert!(checked_export_path(dir.path().join("missing").join("log.jsonl").to_str().unwrap()).is_err());
+        assert!(checked_export_path(dir.path().to_str().unwrap()).is_err());
+    }
+}

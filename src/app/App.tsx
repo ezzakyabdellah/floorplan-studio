@@ -2,8 +2,11 @@ import { useEffect, useState } from "react";
 import { startupError } from "../infra/ipc/app";
 import { ConfigBanner } from "../features/settings/ConfigBanner";
 import { SettingsPanel } from "../features/settings/SettingsPanel";
+import { AiStatusChip } from "../features/ai/AiStatusChip";
+import { AiLogViewer } from "../features/ai/AiLogViewer";
 import { HomeScreen } from "../features/home/HomeScreen";
 import { RevisionDrawer } from "../features/home/RevisionDrawer";
+import { importLegacyAiLog } from "../services/ai/aiAdminService";
 import { exportSceneFile, importLegacyStairLibrary } from "../services/projectService";
 import { useProjectStore } from "../state/projectStore";
 import { useSettingsStore } from "../state/settingsStore";
@@ -53,6 +56,7 @@ export function App() {
         if (message) return;
         void loadSettings();
         await importLegacyStairLibrary();
+        await importLegacyAiLog();
         await refreshProjects();
       })
       .catch((e: Error) => setFatal(e.message));
@@ -70,12 +74,16 @@ export function App() {
               {SCREEN_LABELS[s]}
             </Button>
           ))}
+          <AiStatusChip />
         </nav>
         <main className="flex-1 overflow-auto p-6">
           {screen === "home" ? (
             <HomeScreen onOpened={(kind) => setScreen(kind === "floorplan" ? "floorplan" : "stairs")} />
           ) : screen === "settings" ? (
-            <SettingsPanel />
+            <div className="space-y-4">
+              <SettingsPanel />
+              <AiLogViewer />
+            </div>
           ) : (
             <WorkspacePlaceholder label={SCREEN_LABELS[screen]} />
           )}

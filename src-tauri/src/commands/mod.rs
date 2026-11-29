@@ -1,3 +1,5 @@
+pub mod ai;
+
 use crate::db::{self, Db};
 use crate::error::{AppError, ErrorCode};
 use crate::models::project::{LegacyImportResult, Project, ProjectCreate, ProjectKind, ProjectSave, ProjectSummary, Revision};

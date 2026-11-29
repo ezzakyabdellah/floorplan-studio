@@ -1,0 +1,63 @@
+import { AppError } from "../../domain/shared/errors";
+import type { AiGenerateRequest } from "../../domain/ai/ai.schema";
+
+type Args = Record<string, unknown> | undefined;
+type Emit = (chunk: string) => void;
+type Result = { text: string; provider: "gemini" | "ollama"; model: string };
+export type FakeAiBehavior = (req: AiGenerateRequest, emit: Emit, signal: AbortSignal) => Promise<Result> | Result;
+
+const defaultBehavior: FakeAiBehavior = (_req, emit) => {
+  emit("(fake AI response)");
+  return { text: "(fake AI response)", provider: "ollama", model: "fake" };
+};
+
+let behavior: FakeAiBehavior = defaultBehavior;
+const inflight = new Map<string, AbortController>();
+let logEntries: unknown[] = [];
+
+export function setFakeAiBehavior(next: FakeAiBehavior | null): void {
+  behavior = next ?? defaultBehavior;
+}
+
+export function resetFakeAi(): void {
+  behavior = defaultBehavior;
+  inflight.clear();
+  logEntries = [];
+}
+
+export const aiHandlers: Record<string, (args: Args) => unknown> = {
+  ai_generate: async (args) => {
+    const req = args?.req as AiGenerateRequest;
+    const channel = args?.onChunk as { onmessage?: Emit } | undefined;
+    const emit: Emit = (c) => channel?.onmessage?.(c);
+    const controller = new AbortController();
+    inflight.set(req.requestId, controller);
+    try {
+      const cancelled = new Promise<never>((_, reject) =>
+        controller.signal.addEventListener("abort", () => reject(new AppError("CANCELLED", "The AI request was cancelled."))),
+      );
+      const result = await Promise.race([Promise.resolve(behavior(req, emit, controller.signal)), cancelled]);
+      logEntries.unshift({
+        id: logEntries.length + 1,
+        ts: "2024-01-01T00:00:00Z",
+        operation: req.operation,
+        provider: result.provider,
+        model: result.model,
+        outcome: "output",
+        output: result.text,
+      });
+      return result;
+    } finally {
+      inflight.delete(req.requestId);
+    }
+  },
+  ai_cancel: (args) => {
+    const c = inflight.get(String(args?.requestId));
+    c?.abort();
+    return Boolean(c);
+  },
+  ai_status: () => ({ provider: "ollama", online: false, models: ["llama3.2"], baseUrl: "http://127.0.0.1:11434", error: "Not available in browser preview" }),
+  ai_log_list: () => logEntries,
+  ai_log_export: () => null,
+  ai_log_import_legacy: () => 0,
+};

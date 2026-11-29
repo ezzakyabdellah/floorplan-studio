@@ -1,4 +1,5 @@
 import { AppError } from "../../domain/shared/errors";
+import { aiHandlers, resetFakeAi } from "./fakeAi";
 import { projectHandlers, resetFakeProjects } from "./fakeProjects";
 import { DEFAULT_SETTINGS, settingsSchema, type SecretsStatus } from "../../domain/settings/settings.schema";
 
@@ -12,6 +13,7 @@ export function resetFakes(): void {
   settings = { ...DEFAULT_SETTINGS };
   geminiKeySet = false;
   resetFakeProjects();
+  resetFakeAi();
 }
 
 const secretsStatus = (): SecretsStatus => ({
@@ -21,6 +23,7 @@ const secretsStatus = (): SecretsStatus => ({
 
 const handlers = new Map<string, Handler>([
   ...Object.entries(projectHandlers),
+  ...Object.entries(aiHandlers),
   ["app_info", () => ({ version: "0.1.0-dev", dbPath: "(in-memory)", schemaVersion: 1 })],
   ["startup_error", () => null],
   ["settings_get_all", () => ({ ...settings })],
