@@ -2,6 +2,7 @@ mod commands;
 mod db;
 mod error;
 mod models;
+mod services;
 
 use tauri::Manager;
 
@@ -15,6 +16,18 @@ pub fn run() {
             let path = app.path().app_local_data_dir()?.join("floorplan-studio.db");
             match db::open(&path) {
                 Ok(db) => {
+                    // Best-effort one-shot migration of the legacy .env; never blocks startup.
+                    if let Ok(dir) = app.path().app_config_dir() {
+                        if let Ok(conn) = db.conn.lock() {
+                            if let Err(e) = services::migration::migrate_legacy_env(
+                                &dir.join(".env"),
+                                &services::secrets::KeyringStore,
+                                &conn,
+                            ) {
+                                eprintln!("[migration] legacy .env: {}", e.message);
+                            }
+                        }
+                    }
                     app.manage(db);
                     app.manage(commands::StartupError(None));
                 }
@@ -29,7 +42,16 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![commands::app_info, commands::startup_error])
+        .invoke_handler(tauri::generate_handler![
+            commands::app_info,
+            commands::startup_error,
+            commands::settings_get_all,
+            commands::settings_set,
+            commands::settings_import_legacy,
+            commands::secrets_status,
+            commands::secrets_set_gemini_key,
+            commands::secrets_clear_gemini_key,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
