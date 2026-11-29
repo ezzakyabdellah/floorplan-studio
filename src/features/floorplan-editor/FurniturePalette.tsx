@@ -2,7 +2,7 @@ import { FURNITURE_CATALOG } from "../../domain/furniture/catalog";
 import { getSceneBounds } from "../../domain/floorplan/geometry";
 import { useFloorPlanStore } from "../../state/floorPlanStore";
 import { useSettingsStore } from "../../state/settingsStore";
-import { FURNITURE_DRAG_TYPE } from "./canvas/Canvas2D";
+import { FURNITURE_DRAG_TYPE } from "../../shared/dnd";
 
 const CATEGORIES = ["Bedroom", "Living", "Dining", "Office"] as const;
 

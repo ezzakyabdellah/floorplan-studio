@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useFloorPlanStore } from "../../state/floorPlanStore";
 import { useProjectStore } from "../../state/projectStore";
 import { Panel } from "../../shared/ui/Panel";
@@ -8,6 +8,9 @@ import { FileMenu } from "./FileMenu";
 import { FurniturePalette } from "./FurniturePalette";
 import { Inspector } from "./Inspector";
 import { Toolbar } from "./Toolbar";
+
+// three.js is only needed once the user opens the 3D view.
+const Scene3D = lazy(() => import("../floorplan-3d/Scene3D").then((m) => ({ default: m.Scene3D })));
 
 /** Loads the open floor-plan project into the editor store whenever a project is (re)loaded. */
 export function FloorPlanEditor() {
@@ -39,7 +42,9 @@ export function FloorPlanEditor() {
           {activeView === "2d" ? (
             <Canvas2D />
           ) : (
-            <div className="flex h-full items-center justify-center text-sm text-slate-500">3D view arrives in a later plan step. Switch back to 2D to keep editing.</div>
+            <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-slate-500">Loading 3D view…</div>}>
+              <Scene3D />
+            </Suspense>
           )}
         </div>
         {showRevisions ? <RevisionDrawer /> : null}

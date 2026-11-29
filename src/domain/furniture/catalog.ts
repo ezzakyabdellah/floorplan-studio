@@ -126,3 +126,11 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
 export function furnitureCatalogItem(kind: FurnitureKind) {
   return FURNITURE_CATALOG.find((item) => item.kind === kind)!;
 }
+
+export type FurnitureAsset = { gltf?: string; width: number; depth: number; height: number };
+
+/** Render asset for a kind: the glTF (when one exists) and the catalog bounds the model is fitted into. */
+export function furnitureAsset(kind: FurnitureKind): FurnitureAsset {
+  const item = furnitureCatalogItem(kind);
+  return { gltf: item.modelUrl, width: item.width, depth: item.depth, height: item.height };
+}

@@ -12,7 +12,9 @@ import { hitTestFurniture, hitTestOpening, hitTestWall, hitTestWallHandle, neare
 import { dragWallEndpoint, isTypingTarget, keyAction, snapWallTranslation, wallDrawClick } from "./interaction";
 import { fitView, pan, screenToWorld, wheelZoomFactor, zoomAt, type Size, type View } from "./viewport";
 
-export const FURNITURE_DRAG_TYPE = "application/x-floorplan-furniture";
+import { FURNITURE_DRAG_TYPE } from "../../../shared/dnd";
+
+export { FURNITURE_DRAG_TYPE };
 
 type Drag =
   | { type: "pan"; pointerId: number; startX: number; startY: number; startView: View }
