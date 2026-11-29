@@ -27,6 +27,8 @@ describe("projectService", () => {
     const st = await mustCreate("stair");
     expect(fp.summary.name).toBe("Untitled Floor Plan");
     expect(st.summary.name).toBe("Untitled project");
+    expect(fp.kind === "floorplan" && fp.doc.walls).toHaveLength(4); // default 20x15 room
+    expect(fp.kind === "floorplan" && fp.doc.openings).toHaveLength(1);
     const list = await listProjects();
     expect(list.ok && list.value).toHaveLength(2);
   });

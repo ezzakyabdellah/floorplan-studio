@@ -7,6 +7,8 @@ import type { OpenProject } from "../services/projectService";
 type ProjectState = {
   projects: ProjectSummary[];
   current: OpenProject | null;
+  /** Increments whenever a project is (re)loaded: open, create, import, or revision restore. */
+  loadCount: number;
   revisions: Revision[];
   error: string | null;
   saveError: string | null;
@@ -39,13 +41,14 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       (updatedAt) =>
         set((s) => (s.current ? { current: { ...s.current, summary: { ...s.current.summary, updatedAt } } as OpenProject, saveError: null } : s)),
     );
-    set({ current: project, revisions: [], error: null, saveError: null });
+    set((s) => ({ current: project, loadCount: s.loadCount + 1, revisions: [], error: null, saveError: null }));
     await get().loadRevisions();
   }
 
   return {
     projects: [],
     current: null,
+    loadCount: 0,
     revisions: [],
     error: null,
     saveError: null,

@@ -13,7 +13,7 @@ type SettingsState = {
   clearKey: () => Promise<void>;
 };
 
-export const useSettingsStore = create<SettingsState>((set) => ({
+export const useSettingsStore = create<SettingsState>((set, get) => ({
   settings: DEFAULT_SETTINGS,
   secrets: null,
   loaded: false,
@@ -27,9 +27,12 @@ export const useSettingsStore = create<SettingsState>((set) => ({
       error: !s.ok ? s.error.message : !k.ok ? k.error.message : null,
     });
   },
+  /** Optimistic: the value applies immediately and is rolled back if persisting fails. */
   set: async (key, value) => {
+    const previous = get().settings;
+    set({ settings: { ...previous, [key]: value } });
     const r = await service.updateSetting(key, value);
-    set(r.ok ? { settings: r.value, error: null } : { error: r.error.message });
+    set(r.ok ? { settings: r.value, error: null } : { settings: previous, error: r.error.message });
   },
   saveKey: async (key) => {
     const r = await service.saveGeminiKey(key);

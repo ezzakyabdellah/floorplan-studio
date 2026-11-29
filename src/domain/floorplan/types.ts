@@ -59,3 +59,24 @@ export type FloorPlanDoc = {
   furniture?: Furniture[];
   furnitureScaleFactor?: number;
 };
+
+export type Vec2 = { x: number; y: number };
+
+/** Display/input unit for the floor plan. Stored geometry remains in feet. */
+export type FloorPlanUnit = "ft" | "in" | "mm" | "cm" | "m";
+
+export type ActiveTool = "select" | "wall" | "door" | "window";
+export type ActiveView = "2d" | "3d";
+/** 3D scene lighting preset. */
+export type SceneEnvironment = "sunny" | "night";
+
+export const DEFAULTS = {
+  wallThickness: 0.5,
+  wallHeight: 8,
+  doorWidth: 3,
+  windowWidth: 4,
+  doorHeight: 6.8,
+  windowSill: 3,
+  windowHeight: 3.8,
+  minDoorWidthInches: 32,
+} as const;

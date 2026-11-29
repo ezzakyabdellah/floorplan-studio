@@ -4,10 +4,11 @@ import { ConfigBanner } from "../features/settings/ConfigBanner";
 import { SettingsPanel } from "../features/settings/SettingsPanel";
 import { AiStatusChip } from "../features/ai/AiStatusChip";
 import { AiLogViewer } from "../features/ai/AiLogViewer";
+import { FloorPlanEditor } from "../features/floorplan-editor/FloorPlanEditor";
 import { HomeScreen } from "../features/home/HomeScreen";
 import { RevisionDrawer } from "../features/home/RevisionDrawer";
 import { importLegacyAiLog } from "../services/ai/aiAdminService";
-import { exportSceneFile, importLegacyStairLibrary } from "../services/projectService";
+import { importLegacyStairLibrary } from "../services/projectService";
 import { useProjectStore } from "../state/projectStore";
 import { useSettingsStore } from "../state/settingsStore";
 import { Button } from "../shared/ui/Button";
@@ -24,19 +25,14 @@ const SCREEN_LABELS: Record<Screen, string> = {
   settings: "Settings",
 };
 
-/** Placeholder until the editors land; shows the open project and its revisions. */
-function WorkspacePlaceholder({ label }: { label: string }) {
+/** Placeholder until the stair studio lands; shows the open project and its revisions. */
+function StairPlaceholder() {
   const current = useProjectStore((s) => s.current);
-  if (!current) return <Panel>Open or create a project from Home. ({label})</Panel>;
+  if (!current || current.kind !== "stair") return <Panel>Open or create a stair project from Home.</Panel>;
   return (
     <div className="space-y-4">
-      <Panel className="space-y-2">
-        <p>
-          {label} editor coming in a later plan step. Open project: <strong>{current.summary.name}</strong>
-        </p>
-        {current.kind === "floorplan" ? (
-          <Button onClick={() => void exportSceneFile(current.doc, current.summary.name)}>Export scene JSON</Button>
-        ) : null}
+      <Panel>
+        Stair editor coming in a later plan step. Open project: <strong>{current.summary.name}</strong>
       </Panel>
       <RevisionDrawer />
     </div>
@@ -84,8 +80,10 @@ export function App() {
               <SettingsPanel />
               <AiLogViewer />
             </div>
+          ) : screen === "floorplan" ? (
+            <FloorPlanEditor />
           ) : (
-            <WorkspacePlaceholder label={SCREEN_LABELS[screen]} />
+            <StairPlaceholder />
           )}
         </main>
       </div>

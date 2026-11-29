@@ -2,6 +2,7 @@ import { DomainError } from "../domain/shared/errors";
 import { createId } from "../domain/shared/ids";
 import { err, ok, type Result } from "../domain/shared/result";
 import type { FloorPlanDoc } from "../domain/floorplan/types";
+import { createDefaultScene } from "../domain/floorplan/defaultScene";
 import { parseSceneFile, sanitizeScene, serializeSceneFile } from "../domain/floorplan/sceneFile";
 import { createDefaultStairDoc, parseStairDoc, type StairDoc } from "../domain/stairs/stairDoc";
 import type { LegacyImportResult, Project, ProjectKind, ProjectSummary, Revision } from "../domain/projects/project.schema";
@@ -35,14 +36,8 @@ export function toOpenProject(project: Project): OpenProject {
     : { summary, kind: "stair", doc: parseStairDoc(project.doc) };
 }
 
-export const emptyFloorPlanDoc = (name: string): FloorPlanDoc => ({
-  version: 1,
-  name,
-  walls: [],
-  openings: [],
-  furniture: [],
-  furnitureScaleFactor: 1,
-});
+/** New floor plans start as the default 20×15 ft room with a front door. */
+export const newFloorPlanDoc = (name: string): FloorPlanDoc => ({ ...createDefaultScene(), name });
 
 export const listProjects = (kind?: ProjectKind) => wrap(() => ipc.projectsList(kind));
 
@@ -50,7 +45,7 @@ export const openProject = (id: string) => wrap(async () => toOpenProject(await 
 
 export const createProject = (kind: ProjectKind, name: string) =>
   wrap(async () => {
-    const doc = kind === "floorplan" ? emptyFloorPlanDoc(name.trim() || "Untitled Floor Plan") : createDefaultStairDoc();
+    const doc = kind === "floorplan" ? newFloorPlanDoc(name.trim() || "Untitled Floor Plan") : createDefaultStairDoc();
     return toOpenProject(await ipc.projectCreate(kind, name, doc));
   });
 
