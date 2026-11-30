@@ -1,6 +1,8 @@
 use crate::db::projects_repo as repo;
 use crate::error::{AppError, ErrorCode};
-use crate::models::project::{LegacyImportResult, Project, ProjectCreate, ProjectKind, ProjectSave, ProjectSummary, Revision};
+use crate::models::project::{
+    LegacyImportResult, Project, ProjectCreate, ProjectKind, ProjectSave, ProjectSummary, Revision,
+};
 use rusqlite::Connection;
 use serde_json::{Map, Value};
 use time::format_description::well_known::Rfc3339;
@@ -27,9 +29,13 @@ fn normalize_name(name: &str, kind: ProjectKind) -> String {
 
 fn is_stair_doc(doc: &Value) -> bool {
     doc.as_object().is_some_and(|o| {
-        matches!(o.get("projectType").and_then(Value::as_str), Some("staircase" | "ladder"))
-            && matches!(o.get("units").and_then(Value::as_str), Some("imperial" | "metric"))
-            && o.get("stairParams").is_some_and(Value::is_object)
+        matches!(
+            o.get("projectType").and_then(Value::as_str),
+            Some("staircase" | "ladder")
+        ) && matches!(
+            o.get("units").and_then(Value::as_str),
+            Some("imperial" | "metric")
+        ) && o.get("stairParams").is_some_and(Value::is_object)
             && o.get("ladderParams").is_some_and(Value::is_object)
     })
 }
@@ -37,14 +43,22 @@ fn is_stair_doc(doc: &Value) -> bool {
 /// Shape check only; field-level sanitising stays in TS (zod + domain).
 fn validate_doc(kind: ProjectKind, doc: &Value) -> Result<(), AppError> {
     let ok = match kind {
-        ProjectKind::Floorplan => doc.as_object().is_some_and(|o| o.get("walls").is_some_and(Value::is_array)),
+        ProjectKind::Floorplan => doc
+            .as_object()
+            .is_some_and(|o| o.get("walls").is_some_and(Value::is_array)),
         ProjectKind::Stair => is_stair_doc(doc),
     };
     if !ok {
-        return Err(AppError::new(ErrorCode::Validation, "Project document has an unsupported format."));
+        return Err(AppError::new(
+            ErrorCode::Validation,
+            "Project document has an unsupported format.",
+        ));
     }
     if doc.to_string().len() > MAX_DOC_BYTES {
-        return Err(AppError::new(ErrorCode::Validation, "Project document is too large."));
+        return Err(AppError::new(
+            ErrorCode::Validation,
+            "Project document is too large.",
+        ));
     }
     Ok(())
 }
@@ -65,7 +79,15 @@ pub fn create(conn: &Connection, input: ProjectCreate) -> Result<Project, AppErr
     validate_doc(input.kind, &input.doc)?;
     let id = new_id();
     let now = now_iso();
-    repo::insert(conn, &id, input.kind, &normalize_name(&input.name, input.kind), &input.doc, &now, &now)?;
+    repo::insert(
+        conn,
+        &id,
+        input.kind,
+        &normalize_name(&input.name, input.kind),
+        &input.doc,
+        &now,
+        &now,
+    )?;
     get(conn, &id)
 }
 
@@ -96,7 +118,11 @@ pub fn rename(conn: &Connection, id: &str, name: &str) -> Result<ProjectSummary,
 }
 
 /// New ids for the project and every revision; documents are copied by value.
-pub fn duplicate(conn: &mut Connection, id: &str, name: Option<String>) -> Result<Project, AppError> {
+pub fn duplicate(
+    conn: &mut Connection,
+    id: &str,
+    name: Option<String>,
+) -> Result<Project, AppError> {
     let source = get(conn, id)?;
     let revisions = repo::revisions(conn, id)?;
     let new_project_id = new_id();
@@ -106,9 +132,24 @@ pub fn duplicate(conn: &mut Connection, id: &str, name: Option<String>) -> Resul
         _ => format!("{} copy", source.summary.name),
     };
     let tx = conn.transaction()?;
-    repo::insert(&tx, &new_project_id, source.summary.kind, &name, &source.doc, &now, &now)?;
+    repo::insert(
+        &tx,
+        &new_project_id,
+        source.summary.kind,
+        &name,
+        &source.doc,
+        &now,
+        &now,
+    )?;
     for rev in revisions {
-        repo::insert_revision(&tx, &new_id(), &new_project_id, &rev.label, &rev.doc, &rev.saved_at)?;
+        repo::insert_revision(
+            &tx,
+            &new_id(),
+            &new_project_id,
+            &rev.label,
+            &rev.doc,
+            &rev.saved_at,
+        )?;
     }
     tx.commit()?;
     get(conn, &new_project_id)
@@ -128,7 +169,11 @@ pub fn revisions_list(conn: &Connection, project_id: &str) -> Result<Vec<Revisio
     repo::revisions(conn, project_id)
 }
 
-pub fn revision_create(conn: &Connection, project_id: &str, label: &str) -> Result<Revision, AppError> {
+pub fn revision_create(
+    conn: &Connection,
+    project_id: &str,
+    label: &str,
+) -> Result<Revision, AppError> {
     let project = get(conn, project_id)?;
     let n = repo::revision_count(conn, project_id)? + 1;
     let label = match label.trim() {
@@ -167,9 +212,19 @@ fn legacy_doc(project: &Value) -> Option<Value> {
 
 /// Imports the legacy localStorage stair library. Skips invalid rows individually,
 /// is idempotent by id, and keeps original timestamps.
-pub fn legacy_import_stair_library(conn: &mut Connection, raw: &Value) -> Result<LegacyImportResult, AppError> {
-    let mut result = LegacyImportResult { imported: 0, skipped: 0 };
-    let Some(projects) = raw.as_object().filter(|o| o.get("version") == Some(&Value::from(1))).and_then(|o| o.get("projects")).and_then(Value::as_array)
+pub fn legacy_import_stair_library(
+    conn: &mut Connection,
+    raw: &Value,
+) -> Result<LegacyImportResult, AppError> {
+    let mut result = LegacyImportResult {
+        imported: 0,
+        skipped: 0,
+    };
+    let Some(projects) = raw
+        .as_object()
+        .filter(|o| o.get("version") == Some(&Value::from(1)))
+        .and_then(|o| o.get("projects"))
+        .and_then(Value::as_array)
     else {
         return Ok(result);
     };
@@ -193,8 +248,21 @@ pub fn legacy_import_stair_library(conn: &mut Connection, raw: &Value) -> Result
             result.skipped += 1;
             continue;
         }
-        repo::insert(&tx, id, ProjectKind::Stair, &normalize_name(name, ProjectKind::Stair), &doc, created, updated)?;
-        for rev in o.get("revisions").and_then(Value::as_array).into_iter().flatten() {
+        repo::insert(
+            &tx,
+            id,
+            ProjectKind::Stair,
+            &normalize_name(name, ProjectKind::Stair),
+            &doc,
+            created,
+            updated,
+        )?;
+        for rev in o
+            .get("revisions")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             let Some(r) = rev.as_object() else { continue };
             let (Some(rid), Some(label), Some(saved), Some(rdoc)) = (
                 str_field(r, "id"),
@@ -236,17 +304,43 @@ mod tests {
     }
 
     fn make(conn: &Connection, kind: ProjectKind, name: &str, doc: Value) -> Project {
-        create(conn, ProjectCreate { kind, name: name.into(), doc }).unwrap()
+        create(
+            conn,
+            ProjectCreate {
+                kind,
+                name: name.into(),
+                doc,
+            },
+        )
+        .unwrap()
     }
 
     #[test]
     fn create_defaults_names_and_validates() {
         let (_d, db) = open();
         let c = db.conn.lock().unwrap();
-        assert_eq!(make(&c, ProjectKind::Floorplan, "  ", plan(1)).summary.name, "Untitled Floor Plan");
-        assert_eq!(make(&c, ProjectKind::Stair, "", stair(1)).summary.name, "Untitled project");
-        assert_eq!(make(&c, ProjectKind::Stair, "  Entry  ", stair(1)).summary.name, "Entry");
-        let bad = create(&c, ProjectCreate { kind: ProjectKind::Stair, name: "x".into(), doc: json!({ "walls": [] }) });
+        assert_eq!(
+            make(&c, ProjectKind::Floorplan, "  ", plan(1)).summary.name,
+            "Untitled Floor Plan"
+        );
+        assert_eq!(
+            make(&c, ProjectKind::Stair, "", stair(1)).summary.name,
+            "Untitled project"
+        );
+        assert_eq!(
+            make(&c, ProjectKind::Stair, "  Entry  ", stair(1))
+                .summary
+                .name,
+            "Entry"
+        );
+        let bad = create(
+            &c,
+            ProjectCreate {
+                kind: ProjectKind::Stair,
+                name: "x".into(),
+                doc: json!({ "walls": [] }),
+            },
+        );
         assert_eq!(bad.unwrap_err().code, ErrorCode::Validation);
     }
 
@@ -256,7 +350,15 @@ mod tests {
         let c = db.conn.lock().unwrap();
         let a = make(&c, ProjectKind::Floorplan, "a", plan(1));
         let b = make(&c, ProjectKind::Stair, "b", stair(1));
-        save(&c, ProjectSave { id: a.summary.id.clone(), doc: plan(2), expected_updated_at: a.summary.updated_at.clone() }).unwrap();
+        save(
+            &c,
+            ProjectSave {
+                id: a.summary.id.clone(),
+                doc: plan(2),
+                expected_updated_at: a.summary.updated_at.clone(),
+            },
+        )
+        .unwrap();
         let all = list(&c, None).unwrap();
         assert_eq!(all[0].id, a.summary.id);
         assert_eq!(all[1].id, b.summary.id);
@@ -268,12 +370,34 @@ mod tests {
         let (_d, db) = open();
         let c = db.conn.lock().unwrap();
         let p = make(&c, ProjectKind::Floorplan, "a", plan(1));
-        let saved = save(&c, ProjectSave { id: p.summary.id.clone(), doc: plan(2), expected_updated_at: p.summary.updated_at.clone() }).unwrap();
+        let saved = save(
+            &c,
+            ProjectSave {
+                id: p.summary.id.clone(),
+                doc: plan(2),
+                expected_updated_at: p.summary.updated_at.clone(),
+            },
+        )
+        .unwrap();
         assert_ne!(saved.updated_at, p.summary.updated_at);
-        let stale = save(&c, ProjectSave { id: p.summary.id.clone(), doc: plan(3), expected_updated_at: p.summary.updated_at.clone() });
+        let stale = save(
+            &c,
+            ProjectSave {
+                id: p.summary.id.clone(),
+                doc: plan(3),
+                expected_updated_at: p.summary.updated_at.clone(),
+            },
+        );
         assert_eq!(stale.unwrap_err().code, ErrorCode::Conflict);
         assert_eq!(get(&c, &p.summary.id).unwrap().doc, plan(2));
-        let missing = save(&c, ProjectSave { id: "nope".into(), doc: plan(1), expected_updated_at: "x".into() });
+        let missing = save(
+            &c,
+            ProjectSave {
+                id: "nope".into(),
+                doc: plan(1),
+                expected_updated_at: "x".into(),
+            },
+        );
         assert_eq!(missing.unwrap_err().code, ErrorCode::NotFound);
     }
 
@@ -285,7 +409,10 @@ mod tests {
         let r = rename(&c, &p.summary.id, "  b ").unwrap();
         assert_eq!(r.name, "b");
         assert_eq!(r.updated_at, p.summary.updated_at);
-        assert_eq!(rename(&c, &p.summary.id, "").unwrap().name, "Untitled project");
+        assert_eq!(
+            rename(&c, &p.summary.id, "").unwrap().name,
+            "Untitled project"
+        );
     }
 
     #[test]
@@ -298,11 +425,22 @@ mod tests {
         let r2 = revision_create(&c, &id, "Mine").unwrap();
         assert_eq!(r2.label, "Mine");
         let first = revisions_list(&c, &id).unwrap()[0].clone();
-        save(&c, ProjectSave { id: id.clone(), doc: stair(99), expected_updated_at: p.summary.updated_at.clone() }).unwrap();
+        save(
+            &c,
+            ProjectSave {
+                id: id.clone(),
+                doc: stair(99),
+                expected_updated_at: p.summary.updated_at.clone(),
+            },
+        )
+        .unwrap();
         let restored = revision_restore(&c, &first.id).unwrap();
         assert_eq!(restored.doc, stair(10));
         assert_eq!(restored.summary.revision_count, 2);
-        assert_eq!(revision_restore(&c, "nope").unwrap_err().code, ErrorCode::NotFound);
+        assert_eq!(
+            revision_restore(&c, "nope").unwrap_err().code,
+            ErrorCode::NotFound
+        );
     }
 
     #[test]
@@ -319,7 +457,15 @@ mod tests {
         assert_ne!(copy_revs[0].id, rev.id);
         let named = duplicate(&mut c, &p.summary.id, Some("Option B".into())).unwrap();
         assert_eq!(named.summary.name, "Option B");
-        save(&c, ProjectSave { id: copy.summary.id.clone(), doc: stair(77), expected_updated_at: copy.summary.updated_at }).unwrap();
+        save(
+            &c,
+            ProjectSave {
+                id: copy.summary.id.clone(),
+                doc: stair(77),
+                expected_updated_at: copy.summary.updated_at,
+            },
+        )
+        .unwrap();
         assert_eq!(get(&c, &p.summary.id).unwrap().doc, stair(10));
     }
 
@@ -336,10 +482,15 @@ mod tests {
         .unwrap();
         delete(&c, &p.summary.id).unwrap();
         for table in ["revisions", "inspections"] {
-            let n: i64 = c.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0)).unwrap();
+            let n: i64 = c
+                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+                .unwrap();
             assert_eq!(n, 0, "{table}");
         }
-        assert_eq!(delete(&c, &p.summary.id).unwrap_err().code, ErrorCode::NotFound);
+        assert_eq!(
+            delete(&c, &p.summary.id).unwrap_err().code,
+            ErrorCode::NotFound
+        );
     }
 
     #[test]
@@ -370,6 +521,11 @@ mod tests {
         let again = legacy_import_stair_library(&mut c, &raw).unwrap();
         assert_eq!((again.imported, again.skipped), (0, 3));
         assert_eq!(list(&c, None).unwrap().len(), 1);
-        assert_eq!(legacy_import_stair_library(&mut c, &json!("junk")).unwrap().imported, 0);
+        assert_eq!(
+            legacy_import_stair_library(&mut c, &json!("junk"))
+                .unwrap()
+                .imported,
+            0
+        );
     }
 }

@@ -17,7 +17,10 @@ impl Script {
         Self {
             status,
             content_type,
-            chunks: chunks.iter().map(|c| (Duration::ZERO, c.to_string())).collect(),
+            chunks: chunks
+                .iter()
+                .map(|c| (Duration::ZERO, c.to_string()))
+                .collect(),
         }
     }
 }
@@ -37,7 +40,9 @@ pub async fn serve(scripts: Vec<Script>) -> MockServer {
     tokio::spawn(async move {
         let mut index = 0;
         loop {
-            let Ok((mut socket, _)) = listener.accept().await else { return };
+            let Ok((mut socket, _)) = listener.accept().await else {
+                return;
+            };
             let script = scripts[index.min(scripts.len() - 1)].clone();
             index += 1;
             let log = log.clone();
@@ -46,7 +51,9 @@ pub async fn serve(scripts: Vec<Script>) -> MockServer {
                 let mut tmp = [0u8; 4096];
                 let mut head_end = None;
                 while head_end.is_none() {
-                    let Ok(n) = socket.read(&mut tmp).await else { return };
+                    let Ok(n) = socket.read(&mut tmp).await else {
+                        return;
+                    };
                     if n == 0 {
                         return;
                     }
@@ -57,16 +64,24 @@ pub async fn serve(scripts: Vec<Script>) -> MockServer {
                 let head = String::from_utf8_lossy(&buf[..head_end]).to_string();
                 let content_length = head
                     .lines()
-                    .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
+                    .find_map(|l| {
+                        l.to_ascii_lowercase()
+                            .strip_prefix("content-length:")
+                            .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                    })
                     .unwrap_or(0);
                 while buf.len() < head_end + content_length {
-                    let Ok(n) = socket.read(&mut tmp).await else { return };
+                    let Ok(n) = socket.read(&mut tmp).await else {
+                        return;
+                    };
                     if n == 0 {
                         break;
                     }
                     buf.extend_from_slice(&tmp[..n]);
                 }
-                log.lock().unwrap().push(String::from_utf8_lossy(&buf).to_string());
+                log.lock()
+                    .unwrap()
+                    .push(String::from_utf8_lossy(&buf).to_string());
 
                 let header = format!(
                     "HTTP/1.1 {} X\r\nContent-Type: {}\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",

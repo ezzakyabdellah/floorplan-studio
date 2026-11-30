@@ -59,7 +59,9 @@ const COLS: &str = "id, ts, operation, provider, model, outcome, output, error";
 
 /// Newest first. `before` is an exclusive id cursor.
 pub fn list(conn: &Connection, limit: i64, before: Option<i64>) -> Result<Vec<Row>, AppError> {
-    let sql = format!("SELECT {COLS} FROM ai_log WHERE (?1 IS NULL OR id < ?1) ORDER BY id DESC LIMIT ?2");
+    let sql = format!(
+        "SELECT {COLS} FROM ai_log WHERE (?1 IS NULL OR id < ?1) ORDER BY id DESC LIMIT ?2"
+    );
     let mut stmt = conn.prepare(&sql)?;
     let rows = stmt.query_map(params![before, limit], from_row)?;
     Ok(rows.collect::<Result<_, _>>()?)

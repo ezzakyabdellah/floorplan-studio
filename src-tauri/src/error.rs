@@ -40,7 +40,12 @@ pub struct AppError {
 
 impl AppError {
     pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
-        Self { code, message: message.into(), retry_after_seconds: None, details: None }
+        Self {
+            code,
+            message: message.into(),
+            retry_after_seconds: None,
+            details: None,
+        }
     }
 }
 
@@ -63,7 +68,10 @@ mod tests {
     #[test]
     fn serializes_expected_shape() {
         let v = serde_json::to_value(AppError::new(ErrorCode::NotFound, "missing")).unwrap();
-        assert_eq!(v, serde_json::json!({ "code": "NOT_FOUND", "message": "missing" }));
+        assert_eq!(
+            v,
+            serde_json::json!({ "code": "NOT_FOUND", "message": "missing" })
+        );
     }
 
     #[test]

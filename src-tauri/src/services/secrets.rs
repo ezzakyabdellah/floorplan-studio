@@ -73,24 +73,39 @@ pub struct SecretsStatus {
 }
 
 /// Resolves the key with precedence env > keyring. The value never leaves Rust.
-pub fn resolve_gemini_key(store: &dyn KeyStore, env_value: Option<String>) -> Result<Option<(String, SecretSource)>, AppError> {
+pub fn resolve_gemini_key(
+    store: &dyn KeyStore,
+    env_value: Option<String>,
+) -> Result<Option<(String, SecretSource)>, AppError> {
     if let Some(v) = env_value.filter(|v| is_real_key(v)) {
         return Ok(Some((v.trim().to_string(), SecretSource::Env)));
     }
-    Ok(store.get()?.filter(|v| is_real_key(v)).map(|v| (v, SecretSource::Keyring)))
+    Ok(store
+        .get()?
+        .filter(|v| is_real_key(v))
+        .map(|v| (v, SecretSource::Keyring)))
 }
 
 pub fn status(store: &dyn KeyStore, env_value: Option<String>) -> SecretsStatus {
     // A keyring failure must not hide a configured env key, and just reads as "none".
     match resolve_gemini_key(store, env_value) {
-        Ok(Some((_, source))) => SecretsStatus { gemini_configured: true, source },
-        _ => SecretsStatus { gemini_configured: false, source: SecretSource::None },
+        Ok(Some((_, source))) => SecretsStatus {
+            gemini_configured: true,
+            source,
+        },
+        _ => SecretsStatus {
+            gemini_configured: false,
+            source: SecretSource::None,
+        },
     }
 }
 
 pub fn set_gemini_key(store: &dyn KeyStore, key: &str) -> Result<(), AppError> {
     if !is_real_key(key) {
-        return Err(AppError::new(ErrorCode::Validation, "Enter a valid Gemini API key."));
+        return Err(AppError::new(
+            ErrorCode::Validation,
+            "Enter a valid Gemini API key.",
+        ));
     }
     store.set(key.trim())
 }
@@ -140,7 +155,13 @@ pub mod tests {
         s.set("keyring-key").unwrap();
         assert_eq!(status(&s, None).source, SecretSource::Keyring);
         assert_eq!(status(&s, Some("env-key".into())).source, SecretSource::Env);
-        assert_eq!(resolve_gemini_key(&s, Some("env-key".into())).unwrap().unwrap().0, "env-key");
+        assert_eq!(
+            resolve_gemini_key(&s, Some("env-key".into()))
+                .unwrap()
+                .unwrap()
+                .0,
+            "env-key"
+        );
     }
 
     #[test]
@@ -164,7 +185,10 @@ pub mod tests {
     #[test]
     fn set_validates_and_clear_works() {
         let s = MemStore::default();
-        assert_eq!(set_gemini_key(&s, "  ").unwrap_err().code, ErrorCode::Validation);
+        assert_eq!(
+            set_gemini_key(&s, "  ").unwrap_err().code,
+            ErrorCode::Validation
+        );
         set_gemini_key(&s, " abc ").unwrap();
         assert_eq!(s.get().unwrap().as_deref(), Some("abc"));
         s.clear().unwrap();
@@ -175,6 +199,9 @@ pub mod tests {
     fn broken_keyring_still_allows_env_override() {
         assert!(status(&BrokenStore, Some("env".into())).gemini_configured);
         assert!(!status(&BrokenStore, None).gemini_configured);
-        assert_eq!(set_gemini_key(&BrokenStore, "k").unwrap_err().code, ErrorCode::NotConfigured);
+        assert_eq!(
+            set_gemini_key(&BrokenStore, "k").unwrap_err().code,
+            ErrorCode::NotConfigured
+        );
     }
 }

@@ -16,7 +16,11 @@ pub struct GeminiClient {
 
 impl GeminiClient {
     pub fn new(base_url: &str) -> Self {
-        Self { base_url: base_url.trim_end_matches('/').to_string(), http: reqwest::Client::new(), retry_delay: Duration::from_millis(500) }
+        Self {
+            base_url: base_url.trim_end_matches('/').to_string(),
+            http: reqwest::Client::new(),
+            retry_delay: Duration::from_millis(500),
+        }
     }
 }
 
@@ -25,17 +29,26 @@ pub fn parse_retry_after(message: &str) -> Option<u32> {
     fn number_after(haystack: &str, marker: &str) -> Option<f64> {
         let lower = haystack.to_ascii_lowercase();
         let start = lower.find(marker)? + marker.len();
-        let digits: String = lower[start..].chars().skip_while(|c| !c.is_ascii_digit()).take_while(|c| c.is_ascii_digit() || *c == '.').collect();
+        let digits: String = lower[start..]
+            .chars()
+            .skip_while(|c| !c.is_ascii_digit())
+            .take_while(|c| c.is_ascii_digit() || *c == '.')
+            .collect();
         digits.parse().ok()
     }
-    let secs = number_after(message, "retry in ").or_else(|| number_after(message, "\"retrydelay\""))?;
+    let secs =
+        number_after(message, "retry in ").or_else(|| number_after(message, "\"retrydelay\""))?;
     (secs.is_finite() && secs > 0.0).then(|| secs.ceil().clamp(1.0, 300.0) as u32)
 }
 
 fn error_message(body: &str) -> String {
     serde_json::from_str::<Value>(body)
         .ok()
-        .and_then(|v| v.pointer("/error/message").and_then(Value::as_str).map(str::to_string))
+        .and_then(|v| {
+            v.pointer("/error/message")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
         .unwrap_or_else(|| body.to_string())
 }
 
@@ -48,33 +61,66 @@ pub fn map_http_error(status: u16, body: &str) -> AppError {
     let message = error_message(body);
     match status {
         400 => {
-            let mut e = err(ErrorCode::Validation, format!("Gemini rejected the request: {}", truncate(&message, 400)));
+            let mut e = err(
+                ErrorCode::Validation,
+                format!("Gemini rejected the request: {}", truncate(&message, 400)),
+            );
             e.details = Some(json!({ "upstreamStatus": 400 }));
             e
         }
-        401 | 403 => err(ErrorCode::UpstreamAuth, "Gemini rejected the configured API key. Check the Gemini API key in Settings."),
-        404 => err(ErrorCode::ModelNotFound, format!("The requested Gemini model is unavailable: {}", truncate(&message, 400))),
+        401 | 403 => err(
+            ErrorCode::UpstreamAuth,
+            "Gemini rejected the configured API key. Check the Gemini API key in Settings.",
+        ),
+        404 => err(
+            ErrorCode::ModelNotFound,
+            format!(
+                "The requested Gemini model is unavailable: {}",
+                truncate(&message, 400)
+            ),
+        ),
         429 => {
             let retry = parse_retry_after(&message).or_else(|| parse_retry_after(body));
             let text = match retry {
-                Some(s) => format!("Gemini rate limit reached. Retry in about {s} second{}.", if s == 1 { "" } else { "s" }),
+                Some(s) => format!(
+                    "Gemini rate limit reached. Retry in about {s} second{}.",
+                    if s == 1 { "" } else { "s" }
+                ),
                 None => "Gemini rate limit reached. Wait a moment before trying again.".to_string(),
             };
             let mut e = err(ErrorCode::RateLimited, text);
             e.retry_after_seconds = retry;
             e
         }
-        408 | 504 => err(ErrorCode::Timeout, "Gemini took too long to respond. Please retry."),
-        s if s >= 500 => err(ErrorCode::UpstreamUnavailable, "Gemini is temporarily unavailable. Please retry shortly."),
-        _ => err(ErrorCode::UpstreamError, format!("Gemini request failed: {}", truncate(&message, 400))),
+        408 | 504 => err(
+            ErrorCode::Timeout,
+            "Gemini took too long to respond. Please retry.",
+        ),
+        s if s >= 500 => err(
+            ErrorCode::UpstreamUnavailable,
+            "Gemini is temporarily unavailable. Please retry shortly.",
+        ),
+        _ => err(
+            ErrorCode::UpstreamError,
+            format!("Gemini request failed: {}", truncate(&message, 400)),
+        ),
     }
 }
 
 fn map_transport_error(e: reqwest::Error) -> AppError {
     if e.is_timeout() {
-        err(ErrorCode::Timeout, "Gemini took too long to respond. Please retry.")
+        err(
+            ErrorCode::Timeout,
+            "Gemini took too long to respond. Please retry.",
+        )
     } else {
-        err(ErrorCode::UpstreamUnavailable, format!("Could not reach Gemini: {}", truncate(&e.without_url().to_string(), 300)))
+        err(
+            ErrorCode::UpstreamUnavailable,
+            format!(
+                "Could not reach Gemini: {}",
+                truncate(&e.without_url().to_string(), 300)
+            ),
+        )
     }
 }
 
@@ -103,7 +149,13 @@ pub fn build_body(req: &ValidRequest) -> Value {
     body
 }
 
-const BLOCKING_FINISH: [&str; 5] = ["SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII"];
+const BLOCKING_FINISH: [&str; 5] = [
+    "SAFETY",
+    "RECITATION",
+    "BLOCKLIST",
+    "PROHIBITED_CONTENT",
+    "SPII",
+];
 
 #[derive(Default)]
 struct Accumulator {
@@ -121,7 +173,10 @@ impl Accumulator {
             let status = e.get("code").and_then(Value::as_u64).unwrap_or(500) as u16;
             return Err(map_http_error(status, &event.to_string()));
         }
-        if let Some(b) = event.pointer("/promptFeedback/blockReason").and_then(Value::as_str) {
+        if let Some(b) = event
+            .pointer("/promptFeedback/blockReason")
+            .and_then(Value::as_str)
+        {
             self.prompt_block = Some(b.to_string());
         }
         if let Some(m) = event.get("modelVersion").and_then(Value::as_str) {
@@ -136,13 +191,21 @@ impl Accumulator {
             });
         }
         let candidate = event.pointer("/candidates/0");
-        if let Some(f) = candidate.and_then(|c| c.get("finishReason")).and_then(Value::as_str) {
+        if let Some(f) = candidate
+            .and_then(|c| c.get("finishReason"))
+            .and_then(Value::as_str)
+        {
             self.finish_reason = Some(f.to_string());
         }
         let delta: String = candidate
             .and_then(|c| c.pointer("/content/parts"))
             .and_then(Value::as_array)
-            .map(|parts| parts.iter().filter_map(|p| p.get("text").and_then(Value::as_str)).collect())
+            .map(|parts| {
+                parts
+                    .iter()
+                    .filter_map(|p| p.get("text").and_then(Value::as_str))
+                    .collect()
+            })
             .unwrap_or_default();
         if delta.is_empty() {
             return Ok(None);
@@ -154,7 +217,11 @@ impl Accumulator {
     fn finish(self, requested_model: &str) -> Result<AiResult, AppError> {
         let text = self.text.trim().to_string();
         if text.is_empty() {
-            let blocked = self.prompt_block.clone().or_else(|| self.finish_reason.clone().filter(|f| BLOCKING_FINISH.contains(&f.as_str())));
+            let blocked = self.prompt_block.clone().or_else(|| {
+                self.finish_reason
+                    .clone()
+                    .filter(|f| BLOCKING_FINISH.contains(&f.as_str()))
+            });
             if let Some(reason) = blocked {
                 return Err(err(ErrorCode::ContentBlocked, format!("Gemini blocked the response ({reason}). Rephrase the prompt and try again.")));
             }
@@ -164,7 +231,10 @@ impl Accumulator {
                     "Gemini stopped at the output token limit before producing text. Increase maxOutputTokens.",
                 ));
             }
-            return Err(err(ErrorCode::EmptyResponse, "Gemini returned an empty response. Please retry."));
+            return Err(err(
+                ErrorCode::EmptyResponse,
+                "Gemini returned an empty response. Please retry.",
+            ));
         }
         if self.finish_reason.as_deref() == Some("MAX_TOKENS") {
             return Err(err(
@@ -175,7 +245,9 @@ impl Accumulator {
         Ok(AiResult {
             text,
             provider: Provider::Gemini,
-            model: self.model_version.unwrap_or_else(|| requested_model.to_string()),
+            model: self
+                .model_version
+                .unwrap_or_else(|| requested_model.to_string()),
             finish_reason: self.finish_reason,
             usage: self.usage,
         })
@@ -191,7 +263,10 @@ impl GeminiClient {
         req: &ValidRequest,
         on_chunk: &(dyn Fn(&str) + Send + Sync),
     ) -> Result<AiResult, AppError> {
-        let url = format!("{}/v1beta/models/{}:streamGenerateContent?alt=sse", self.base_url, model);
+        let url = format!(
+            "{}/v1beta/models/{}:streamGenerateContent?alt=sse",
+            self.base_url, model
+        );
         let body = build_body(req);
 
         let mut attempt = 0;
@@ -221,9 +296,13 @@ impl GeminiClient {
         let mut acc = Accumulator::default();
         let mut lines = LineBuffer::default();
         let mut stream = response.bytes_stream();
-        let mut handle = |line: &str, acc: &mut Accumulator| -> Result<(), AppError> {
-            let Some(data) = line.strip_prefix("data:") else { return Ok(()) };
-            let Ok(event) = serde_json::from_str::<Value>(data.trim()) else { return Ok(()) };
+        let handle = |line: &str, acc: &mut Accumulator| -> Result<(), AppError> {
+            let Some(data) = line.strip_prefix("data:") else {
+                return Ok(());
+            };
+            let Ok(event) = serde_json::from_str::<Value>(data.trim()) else {
+                return Ok(());
+            };
             if let Some(delta) = acc.apply(&event)? {
                 on_chunk(&delta);
             }
@@ -267,7 +346,10 @@ mod tests {
         if let Some(f) = finish {
             c["finishReason"] = json!(f);
         }
-        format!("data: {}\n\n", json!({ "candidates": [c], "modelVersion": "m-1", "usageMetadata": { "promptTokenCount": 3, "candidatesTokenCount": 4, "totalTokenCount": 7 } }))
+        format!(
+            "data: {}\n\n",
+            json!({ "candidates": [c], "modelVersion": "m-1", "usageMetadata": { "promptTokenCount": 3, "candidatesTokenCount": 4, "totalTokenCount": 7 } })
+        )
     }
 
     #[test]
@@ -287,21 +369,39 @@ mod tests {
         for (status, body, code) in cases {
             assert_eq!(map_http_error(*status, body).code, *code, "status {status}");
         }
-        assert_eq!(map_http_error(400, "x").details.unwrap()["upstreamStatus"], 400);
+        assert_eq!(
+            map_http_error(400, "x").details.unwrap()["upstreamStatus"],
+            400
+        );
         assert!(map_http_error(401, "").message.contains("Settings"));
     }
 
     #[test]
     fn rate_limit_parses_retry_hints() {
-        let e = map_http_error(429, r#"{"error":{"message":"Quota exceeded. Please retry in 12.3s."}}"#);
+        let e = map_http_error(
+            429,
+            r#"{"error":{"message":"Quota exceeded. Please retry in 12.3s."}}"#,
+        );
         assert_eq!(e.retry_after_seconds, Some(13));
-        assert_eq!(e.message, "Gemini rate limit reached. Retry in about 13 seconds.");
-        let e = map_http_error(429, r#"{"error":{"message":"x","details":[{"retryDelay":"1s"}]}}"#);
+        assert_eq!(
+            e.message,
+            "Gemini rate limit reached. Retry in about 13 seconds."
+        );
+        let e = map_http_error(
+            429,
+            r#"{"error":{"message":"x","details":[{"retryDelay":"1s"}]}}"#,
+        );
         assert_eq!(e.retry_after_seconds, Some(1));
-        assert_eq!(e.message, "Gemini rate limit reached. Retry in about 1 second.");
+        assert_eq!(
+            e.message,
+            "Gemini rate limit reached. Retry in about 1 second."
+        );
         let e = map_http_error(429, "plain");
         assert_eq!(e.retry_after_seconds, None);
-        assert_eq!(e.message, "Gemini rate limit reached. Wait a moment before trying again.");
+        assert_eq!(
+            e.message,
+            "Gemini rate limit reached. Wait a moment before trying again."
+        );
         assert_eq!(parse_retry_after("retry in 9999s"), Some(300));
     }
 
@@ -311,34 +411,83 @@ mod tests {
         r.response_json_schema = Some(json!({ "type": "object" }));
         let b = build_body(&r);
         assert_eq!(b["systemInstruction"]["parts"][0]["text"], "be brief");
-        assert_eq!(b["generationConfig"]["responseMimeType"], "application/json");
+        assert_eq!(
+            b["generationConfig"]["responseMimeType"],
+            "application/json"
+        );
         assert_eq!(b["generationConfig"]["maxOutputTokens"], 100);
-        assert!(build_body(&ValidRequest { system_instruction: None, temperature: None, max_output_tokens: None, ..request() }).get("generationConfig").is_none());
+        assert!(build_body(&ValidRequest {
+            system_instruction: None,
+            temperature: None,
+            max_output_tokens: None,
+            ..request()
+        })
+        .get("generationConfig")
+        .is_none());
     }
 
     #[test]
     fn finish_rules() {
-        let blocked = Accumulator { prompt_block: Some("SAFETY".into()), ..Default::default() }.finish("m").unwrap_err();
+        let blocked = Accumulator {
+            prompt_block: Some("SAFETY".into()),
+            ..Default::default()
+        }
+        .finish("m")
+        .unwrap_err();
         assert_eq!(blocked.code, ErrorCode::ContentBlocked);
-        let blocked = Accumulator { finish_reason: Some("RECITATION".into()), ..Default::default() }.finish("m").unwrap_err();
+        let blocked = Accumulator {
+            finish_reason: Some("RECITATION".into()),
+            ..Default::default()
+        }
+        .finish("m")
+        .unwrap_err();
         assert_eq!(blocked.code, ErrorCode::ContentBlocked);
-        let maxed = Accumulator { finish_reason: Some("MAX_TOKENS".into()), ..Default::default() }.finish("m").unwrap_err();
+        let maxed = Accumulator {
+            finish_reason: Some("MAX_TOKENS".into()),
+            ..Default::default()
+        }
+        .finish("m")
+        .unwrap_err();
         assert_eq!(maxed.code, ErrorCode::EmptyResponse);
         assert!(maxed.message.contains("Increase maxOutputTokens"));
         let empty = Accumulator::default().finish("m").unwrap_err();
-        assert_eq!(empty.message, "Gemini returned an empty response. Please retry.");
-        let truncated = Accumulator { text: "partial".into(), finish_reason: Some("MAX_TOKENS".into()), ..Default::default() }.finish("m").unwrap_err();
+        assert_eq!(
+            empty.message,
+            "Gemini returned an empty response. Please retry."
+        );
+        let truncated = Accumulator {
+            text: "partial".into(),
+            finish_reason: Some("MAX_TOKENS".into()),
+            ..Default::default()
+        }
+        .finish("m")
+        .unwrap_err();
         assert_eq!(truncated.code, ErrorCode::UpstreamError);
-        let ok = Accumulator { text: " fine ".into(), ..Default::default() }.finish("req").unwrap();
+        let ok = Accumulator {
+            text: " fine ".into(),
+            ..Default::default()
+        }
+        .finish("req")
+        .unwrap();
         assert_eq!((ok.text.as_str(), ok.model.as_str()), ("fine", "req"));
     }
 
     #[tokio::test]
     async fn streams_chunks_and_sends_key_only_in_header() {
-        let server = serve(vec![Script::new(200, "text/event-stream", &[&event("Hel", None), &event("lo", Some("STOP"))])]).await;
+        let server = serve(vec![Script::new(
+            200,
+            "text/event-stream",
+            &[&event("Hel", None), &event("lo", Some("STOP"))],
+        )])
+        .await;
         let client = GeminiClient::new(&server.base_url);
         let chunks = std::sync::Mutex::new(Vec::<String>::new());
-        let result = client.generate("SECRET-KEY", "gemini-x", &request(), &|c| chunks.lock().unwrap().push(c.to_string())).await.unwrap();
+        let result = client
+            .generate("SECRET-KEY", "gemini-x", &request(), &|c| {
+                chunks.lock().unwrap().push(c.to_string())
+            })
+            .await
+            .unwrap();
         assert_eq!(result.text, "Hello");
         assert_eq!(*chunks.lock().unwrap(), vec!["Hel", "lo"]);
         assert_eq!(result.model, "m-1");
@@ -356,21 +505,42 @@ mod tests {
         let server = serve(vec![Script::new(503, "application/json", &["{}"]), ok]).await;
         let mut client = GeminiClient::new(&server.base_url);
         client.retry_delay = Duration::ZERO;
-        assert_eq!(client.generate("k", "m", &request(), &|_| {}).await.unwrap().text, "ok");
+        assert_eq!(
+            client
+                .generate("k", "m", &request(), &|_| {})
+                .await
+                .unwrap()
+                .text,
+            "ok"
+        );
         assert_eq!(server.requests.lock().unwrap().len(), 2);
 
-        let server = serve(vec![Script::new(429, "application/json", &[r#"{"error":{"message":"retry in 2s"}}"#])]).await;
+        let server = serve(vec![Script::new(
+            429,
+            "application/json",
+            &[r#"{"error":{"message":"retry in 2s"}}"#],
+        )])
+        .await;
         let mut client = GeminiClient::new(&server.base_url);
         client.retry_delay = Duration::ZERO;
-        let e = client.generate("k", "m", &request(), &|_| {}).await.unwrap_err();
-        assert_eq!((e.code, e.retry_after_seconds), (ErrorCode::RateLimited, Some(2)));
+        let e = client
+            .generate("k", "m", &request(), &|_| {})
+            .await
+            .unwrap_err();
+        assert_eq!(
+            (e.code, e.retry_after_seconds),
+            (ErrorCode::RateLimited, Some(2))
+        );
         assert_eq!(server.requests.lock().unwrap().len(), 1);
     }
 
     #[tokio::test]
     async fn unreachable_host_is_upstream_unavailable_without_leaking_key() {
         let client = GeminiClient::new("http://127.0.0.1:1");
-        let e = client.generate("SECRET-KEY", "m", &request(), &|_| {}).await.unwrap_err();
+        let e = client
+            .generate("SECRET-KEY", "m", &request(), &|_| {})
+            .await
+            .unwrap_err();
         assert_eq!(e.code, ErrorCode::UpstreamUnavailable);
         assert!(!e.message.contains("SECRET"));
     }

@@ -19,16 +19,25 @@ fn record_from(row: &Row) -> rusqlite::Result<(InspectionRecord, String)> {
     ))
 }
 
-fn with_items((mut record, items): (InspectionRecord, String)) -> Result<InspectionRecord, AppError> {
-    record.items = serde_json::from_str::<Vec<InspectionItem>>(&items)
-        .map_err(|e| AppError::new(ErrorCode::Storage, format!("Stored inspection is corrupt: {e}")))?;
+fn with_items(
+    (mut record, items): (InspectionRecord, String),
+) -> Result<InspectionRecord, AppError> {
+    record.items = serde_json::from_str::<Vec<InspectionItem>>(&items).map_err(|e| {
+        AppError::new(
+            ErrorCode::Storage,
+            format!("Stored inspection is corrupt: {e}"),
+        )
+    })?;
     Ok(record)
 }
 
 const SELECT: &str = "SELECT id, project_name, project_type, inspector, inspected_at, overall, items_json FROM inspections";
 
 /// `project_id = None` lists the unlinked (legacy) records.
-pub fn list(conn: &Connection, project_id: Option<&str>) -> Result<Vec<InspectionRecord>, AppError> {
+pub fn list(
+    conn: &Connection,
+    project_id: Option<&str>,
+) -> Result<Vec<InspectionRecord>, AppError> {
     let sql = format!("{SELECT} WHERE project_id IS ?1 ORDER BY inspected_at DESC, rowid DESC");
     let mut stmt = conn.prepare(&sql)?;
     let rows = stmt.query_map(params![project_id], record_from)?;
@@ -36,11 +45,23 @@ pub fn list(conn: &Connection, project_id: Option<&str>) -> Result<Vec<Inspectio
 }
 
 pub fn exists(conn: &Connection, id: &str) -> Result<bool, AppError> {
-    Ok(conn.query_row("SELECT 1 FROM inspections WHERE id = ?1", params![id], |_| Ok(())).optional()?.is_some())
+    Ok(conn
+        .query_row(
+            "SELECT 1 FROM inspections WHERE id = ?1",
+            params![id],
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_some())
 }
 
-pub fn insert(conn: &Connection, project_id: Option<&str>, record: &InspectionRecord) -> Result<(), AppError> {
-    let items = serde_json::to_string(&record.items).map_err(|e| AppError::new(ErrorCode::Storage, e.to_string()))?;
+pub fn insert(
+    conn: &Connection,
+    project_id: Option<&str>,
+    record: &InspectionRecord,
+) -> Result<(), AppError> {
+    let items = serde_json::to_string(&record.items)
+        .map_err(|e| AppError::new(ErrorCode::Storage, e.to_string()))?;
     conn.execute(
         "INSERT INTO inspections (id, project_id, project_name, project_type, inspector, inspected_at, overall, items_json)
          VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",

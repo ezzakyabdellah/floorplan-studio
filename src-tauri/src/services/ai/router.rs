@@ -15,7 +15,10 @@ pub struct Clients {
 
 impl Clients {
     pub fn production() -> Self {
-        Self { gemini: GeminiClient::new(gemini::DEFAULT_BASE_URL), ollama: OllamaClient::new(ollama::DEFAULT_BASE_URL) }
+        Self {
+            gemini: GeminiClient::new(gemini::DEFAULT_BASE_URL),
+            ollama: OllamaClient::new(ollama::DEFAULT_BASE_URL),
+        }
     }
 }
 
@@ -57,7 +60,10 @@ impl Registry {
     pub fn register(&self, id: &str) -> Result<CancellationToken, AppError> {
         let mut map = self.inflight.lock().expect("registry lock");
         if map.contains_key(id) {
-            return Err(AppError::new(ErrorCode::Conflict, "A request with this id is already running."));
+            return Err(AppError::new(
+                ErrorCode::Conflict,
+                "A request with this id is already running.",
+            ));
         }
         let token = CancellationToken::new();
         map.insert(id.to_string(), token.clone());
@@ -84,7 +90,12 @@ fn cancelled() -> AppError {
     AppError::new(ErrorCode::Cancelled, "The AI request was cancelled.")
 }
 
-async fn guarded<F>(fut: F, cancel: &CancellationToken, limit: Duration, provider_name: &str) -> Result<AiResult, AppError>
+async fn guarded<F>(
+    fut: F,
+    cancel: &CancellationToken,
+    limit: Duration,
+    provider_name: &str,
+) -> Result<AiResult, AppError>
 where
     F: std::future::Future<Output = Result<AiResult, AppError>>,
 {
@@ -103,9 +114,17 @@ fn limit(req: &ValidRequest, default_ms: u64) -> Duration {
 }
 
 fn is_schema_rejection(e: &AppError) -> bool {
-    let rejected = e.details.as_ref().and_then(|d| d.get("upstreamStatus")).and_then(|v| v.as_u64()) == Some(400);
+    let rejected = e
+        .details
+        .as_ref()
+        .and_then(|d| d.get("upstreamStatus"))
+        .and_then(|v| v.as_u64())
+        == Some(400);
     let m = e.message.to_ascii_lowercase();
-    rejected && ["schema", "json", "payload", "invalid"].iter().any(|w| m.contains(w))
+    rejected
+        && ["schema", "json", "payload", "invalid"]
+            .iter()
+            .any(|w| m.contains(w))
 }
 
 pub async fn execute(
@@ -123,14 +142,23 @@ pub async fn execute(
     match provider {
         Provider::Gemini => {
             let key = gemini_key.ok_or_else(|| {
-                AppError::new(ErrorCode::NotConfigured, "The Gemini API key is missing. Add it in Settings and try again.")
+                AppError::new(
+                    ErrorCode::NotConfigured,
+                    "The Gemini API key is missing. Add it in Settings and try again.",
+                )
             })?;
             let allowed = cfg.allowed_gemini_models();
-            let model = req.model.clone().unwrap_or_else(|| cfg.gemini_model.clone());
+            let model = req
+                .model
+                .clone()
+                .unwrap_or_else(|| cfg.gemini_model.clone());
             if !allowed.contains(&model) {
                 return Err(AppError::new(
                     ErrorCode::InvalidModel,
-                    format!("Model \"{model}\" is not allowed. Allowed models: {}.", allowed.join(", ")),
+                    format!(
+                        "Model \"{model}\" is not allowed. Allowed models: {}.",
+                        allowed.join(", ")
+                    ),
                 ));
             }
             let run = |r: &ValidRequest| {
@@ -140,7 +168,13 @@ pub async fn execute(
             };
             let time = limit(req, gemini::DEFAULT_TIMEOUT_MS);
             match guarded(run(req), cancel, time, "Gemini").await {
-                Err(e) if req.response_json_schema.as_ref().is_some_and(|s| !s.as_object().is_some_and(|o| o.is_empty())) && is_schema_rejection(&e) => {
+                Err(e)
+                    if req
+                        .response_json_schema
+                        .as_ref()
+                        .is_some_and(|s| !s.as_object().is_some_and(|o| o.is_empty()))
+                        && is_schema_rejection(&e) =>
+                {
                     // Some JSON Schema constructs are rejected by structured output; retry in plain JSON mode.
                     let mut plain = req.clone();
                     plain.response_json_schema = Some(json!({}));
@@ -160,7 +194,12 @@ pub async fn execute(
     }
 }
 
-pub async fn status(clients: &Clients, cfg: &AiConfig, provider: Provider, gemini_configured: bool) -> AiStatus {
+pub async fn status(
+    clients: &Clients,
+    cfg: &AiConfig,
+    provider: Provider,
+    gemini_configured: bool,
+) -> AiStatus {
     match provider {
         Provider::Gemini => AiStatus {
             provider,
@@ -174,7 +213,14 @@ pub async fn status(clients: &Clients, cfg: &AiConfig, provider: Provider, gemin
             Ok(models) => AiStatus {
                 provider,
                 online: true,
-                models: if models.is_empty() { ollama::PREFERRED_MODELS.iter().map(|s| s.to_string()).collect() } else { models },
+                models: if models.is_empty() {
+                    ollama::PREFERRED_MODELS
+                        .iter()
+                        .map(|s| s.to_string())
+                        .collect()
+                } else {
+                    models
+                },
                 base_url: Some(clients.ollama.base_url.clone()),
                 error: None,
                 missing_keys: None,
@@ -182,7 +228,10 @@ pub async fn status(clients: &Clients, cfg: &AiConfig, provider: Provider, gemin
             Err(e) => AiStatus {
                 provider,
                 online: false,
-                models: ollama::PREFERRED_MODELS.iter().map(|s| s.to_string()).collect(),
+                models: ollama::PREFERRED_MODELS
+                    .iter()
+                    .map(|s| s.to_string())
+                    .collect(),
                 base_url: Some(clients.ollama.base_url.clone()),
                 error: Some(e.message),
                 missing_keys: None,
@@ -197,7 +246,11 @@ mod tests {
     use super::*;
 
     fn cfg() -> AiConfig {
-        AiConfig { preference: "auto".into(), gemini_model: "g-main".into(), gemini_fast_model: "g-fast".into() }
+        AiConfig {
+            preference: "auto".into(),
+            gemini_model: "g-main".into(),
+            gemini_fast_model: "g-fast".into(),
+        }
     }
 
     fn req() -> ValidRequest {
@@ -216,13 +269,19 @@ mod tests {
     }
 
     fn sse(text: &str) -> String {
-        format!("data: {}\n\n", json!({ "candidates": [{ "content": { "parts": [{ "text": text }] }, "finishReason": "STOP" }] }))
+        format!(
+            "data: {}\n\n",
+            json!({ "candidates": [{ "content": { "parts": [{ "text": text }] }, "finishReason": "STOP" }] })
+        )
     }
 
     async fn clients(gemini: Vec<Script>, ollama: Vec<Script>) -> Clients {
         let g = serve(gemini).await;
         let o = serve(ollama).await;
-        let mut c = Clients { gemini: GeminiClient::new(&g.base_url), ollama: OllamaClient::new(&o.base_url) };
+        let mut c = Clients {
+            gemini: GeminiClient::new(&g.base_url),
+            ollama: OllamaClient::new(&o.base_url),
+        };
         c.gemini.retry_delay = Duration::ZERO;
         c
     }
@@ -249,33 +308,73 @@ mod tests {
 
     #[tokio::test]
     async fn gemini_requires_key_and_allowlisted_model() {
-        let c = clients(vec![Script::new(200, "text/event-stream", &[&sse("x")])], vec![Script::new(200, "application/json", &["{}"])]).await;
+        let c = clients(
+            vec![Script::new(200, "text/event-stream", &[&sse("x")])],
+            vec![Script::new(200, "application/json", &["{}"])],
+        )
+        .await;
         let t = CancellationToken::new();
-        let e = execute(&c, &cfg(), Provider::Gemini, None, &req(), &t, &|_| {}).await.unwrap_err();
+        let e = execute(&c, &cfg(), Provider::Gemini, None, &req(), &t, &|_| {})
+            .await
+            .unwrap_err();
         assert_eq!(e.code, ErrorCode::NotConfigured);
         let mut r = req();
         r.model = Some("other-model".into());
-        let e = execute(&c, &cfg(), Provider::Gemini, Some("k"), &r, &t, &|_| {}).await.unwrap_err();
+        let e = execute(&c, &cfg(), Provider::Gemini, Some("k"), &r, &t, &|_| {})
+            .await
+            .unwrap_err();
         assert_eq!(e.code, ErrorCode::InvalidModel);
-        assert_eq!(e.message, "Model \"other-model\" is not allowed. Allowed models: g-main, g-fast.");
+        assert_eq!(
+            e.message,
+            "Model \"other-model\" is not allowed. Allowed models: g-main, g-fast."
+        );
         r.model = Some("g-fast".into());
-        assert_eq!(execute(&c, &cfg(), Provider::Gemini, Some("k"), &r, &t, &|_| {}).await.unwrap().text, "x");
+        assert_eq!(
+            execute(&c, &cfg(), Provider::Gemini, Some("k"), &r, &t, &|_| {})
+                .await
+                .unwrap()
+                .text,
+            "x"
+        );
     }
 
     #[tokio::test]
     async fn ollama_picks_installed_model() {
-        let tags = Script::new(200, "application/json", &[r#"{"models":[{"name":"mistral"}]}"#]);
-        let c = clients(vec![Script::new(200, "text/event-stream", &[&sse("x")])], vec![tags]).await;
+        let tags = Script::new(
+            200,
+            "application/json",
+            &[r#"{"models":[{"name":"mistral"}]}"#],
+        );
+        let c = clients(
+            vec![Script::new(200, "text/event-stream", &[&sse("x")])],
+            vec![tags],
+        )
+        .await;
         // The same scripted server answers /api/tags and /api/generate; generate sees JSON without a "response" field.
-        let e = execute(&c, &cfg(), Provider::Ollama, None, &req(), &CancellationToken::new(), &|_| {}).await.unwrap_err();
+        let e = execute(
+            &c,
+            &cfg(),
+            Provider::Ollama,
+            None,
+            &req(),
+            &CancellationToken::new(),
+            &|_| {},
+        )
+        .await
+        .unwrap_err();
         assert_eq!(e.code, ErrorCode::EmptyResponse);
     }
 
     #[tokio::test]
     async fn cancel_aborts_a_slow_stream() {
         let mut slow = Script::new(200, "text/event-stream", &[&sse("a")]);
-        slow.chunks.insert(0, (Duration::from_secs(30), String::new()));
-        let c = clients(vec![slow], vec![Script::new(200, "application/json", &["{}"])]).await;
+        slow.chunks
+            .insert(0, (Duration::from_secs(30), String::new()));
+        let c = clients(
+            vec![slow],
+            vec![Script::new(200, "application/json", &["{}"])],
+        )
+        .await;
         let t = CancellationToken::new();
         let t2 = t.clone();
         tokio::spawn(async move {
@@ -283,36 +382,84 @@ mod tests {
             t2.cancel();
         });
         let started = std::time::Instant::now();
-        let e = execute(&c, &cfg(), Provider::Gemini, Some("k"), &req(), &t, &|_| {}).await.unwrap_err();
+        let e = execute(&c, &cfg(), Provider::Gemini, Some("k"), &req(), &t, &|_| {})
+            .await
+            .unwrap_err();
         assert_eq!(e.code, ErrorCode::Cancelled);
         assert!(started.elapsed() < Duration::from_secs(5));
         let pre = CancellationToken::new();
         pre.cancel();
-        assert_eq!(execute(&c, &cfg(), Provider::Gemini, Some("k"), &req(), &pre, &|_| {}).await.unwrap_err().code, ErrorCode::Cancelled);
+        assert_eq!(
+            execute(
+                &c,
+                &cfg(),
+                Provider::Gemini,
+                Some("k"),
+                &req(),
+                &pre,
+                &|_| {}
+            )
+            .await
+            .unwrap_err()
+            .code,
+            ErrorCode::Cancelled
+        );
     }
 
     #[tokio::test]
     async fn hard_timeout_maps_to_timeout() {
         let mut slow = Script::new(200, "text/event-stream", &[&sse("a")]);
-        slow.chunks.insert(0, (Duration::from_secs(30), String::new()));
-        let c = clients(vec![slow], vec![Script::new(200, "application/json", &["{}"])]).await;
+        slow.chunks
+            .insert(0, (Duration::from_secs(30), String::new()));
+        let c = clients(
+            vec![slow],
+            vec![Script::new(200, "application/json", &["{}"])],
+        )
+        .await;
         let mut r = req();
         r.timeout_ms = Some(150);
-        let e = execute(&c, &cfg(), Provider::Gemini, Some("k"), &r, &CancellationToken::new(), &|_| {}).await.unwrap_err();
+        let e = execute(
+            &c,
+            &cfg(),
+            Provider::Gemini,
+            Some("k"),
+            &r,
+            &CancellationToken::new(),
+            &|_| {},
+        )
+        .await
+        .unwrap_err();
         assert_eq!(e.code, ErrorCode::Timeout);
         assert_eq!(e.message, "Gemini took too long to respond. Please retry.");
     }
 
     #[tokio::test]
     async fn schema_rejection_falls_back_to_plain_json_mode() {
-        let reject = Script::new(400, "application/json", &[r#"{"error":{"message":"Invalid JSON payload: unsupported schema keyword"}}"#]);
+        let reject = Script::new(
+            400,
+            "application/json",
+            &[r#"{"error":{"message":"Invalid JSON payload: unsupported schema keyword"}}"#],
+        );
         let ok = Script::new(200, "text/event-stream", &[&sse("{\"a\":1}")]);
         let g = serve(vec![reject, ok]).await;
         let o = serve(vec![Script::new(200, "application/json", &["{}"])]).await;
-        let c = Clients { gemini: GeminiClient::new(&g.base_url), ollama: OllamaClient::new(&o.base_url) };
+        let c = Clients {
+            gemini: GeminiClient::new(&g.base_url),
+            ollama: OllamaClient::new(&o.base_url),
+        };
         let mut r = req();
         r.response_json_schema = Some(json!({ "type": "object", "patternProperties": {} }));
-        let result = execute(&c, &cfg(), Provider::Gemini, Some("k"), &r, &CancellationToken::new(), &|_| {}).await.unwrap();
+        let result = execute(
+            &c,
+            &cfg(),
+            Provider::Gemini,
+            Some("k"),
+            &r,
+            &CancellationToken::new(),
+            &|_| {},
+        )
+        .await
+        .unwrap();
         assert_eq!(result.text, "{\"a\":1}");
         let sent = g.requests.lock().unwrap().clone();
         assert_eq!(sent.len(), 2);
@@ -322,14 +469,29 @@ mod tests {
 
     #[tokio::test]
     async fn status_reports_each_provider() {
-        let c = clients(vec![Script::new(200, "text/event-stream", &[&sse("x")])], vec![Script::new(200, "application/json", &[r#"{"models":[{"name":"llama3.2"}]}"#])]).await;
+        let c = clients(
+            vec![Script::new(200, "text/event-stream", &[&sse("x")])],
+            vec![Script::new(
+                200,
+                "application/json",
+                &[r#"{"models":[{"name":"llama3.2"}]}"#],
+            )],
+        )
+        .await;
         let g = status(&c, &cfg(), Provider::Gemini, false).await;
         assert!(!g.online);
         assert_eq!(g.missing_keys.unwrap(), vec!["GEMINI_API_KEY"]);
         assert_eq!(g.models, vec!["g-main", "g-fast"]);
         let o = status(&c, &cfg(), Provider::Ollama, false).await;
         assert!(o.online && o.models == vec!["llama3.2"]);
-        let down = Clients { ollama: OllamaClient::new("http://127.0.0.1:1"), ..clients(vec![Script::new(200, "x", &[""])], vec![Script::new(200, "x", &[""])]).await };
+        let down = Clients {
+            ollama: OllamaClient::new("http://127.0.0.1:1"),
+            ..clients(
+                vec![Script::new(200, "x", &[""])],
+                vec![Script::new(200, "x", &[""])],
+            )
+            .await
+        };
         let o = status(&down, &cfg(), Provider::Ollama, false).await;
         assert!(!o.online && o.error.is_some() && !o.models.is_empty());
     }

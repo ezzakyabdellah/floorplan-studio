@@ -15,7 +15,9 @@ pub fn parse_env(contents: &str) -> BTreeMap<String, String> {
             continue;
         }
         let line = line.strip_prefix("export ").unwrap_or(line).trim_start();
-        let Some((key, value)) = line.split_once('=') else { continue };
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
         let key = key.trim();
         if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
             continue;
@@ -27,7 +29,9 @@ pub fn parse_env(contents: &str) -> BTreeMap<String, String> {
 
 fn unquote(value: &str) -> String {
     let b = value.as_bytes();
-    if b.len() >= 2 && ((b[0] == b'"' && b[b.len() - 1] == b'"') || (b[0] == b'\'' && b[b.len() - 1] == b'\'')) {
+    if b.len() >= 2
+        && ((b[0] == b'"' && b[b.len() - 1] == b'"') || (b[0] == b'\'' && b[b.len() - 1] == b'\''))
+    {
         return value[1..value.len() - 1].to_string();
     }
     value.to_string()
@@ -40,7 +44,10 @@ fn blank_key(contents: &str) -> String {
         .map(|line| {
             let t = line.trim();
             let t = t.strip_prefix("export ").unwrap_or(t).trim_start();
-            if !t.starts_with('#') && t.split_once('=').is_some_and(|(k, _)| k.trim() == "GEMINI_API_KEY") {
+            if !t.starts_with('#')
+                && t.split_once('=')
+                    .is_some_and(|(k, _)| k.trim() == "GEMINI_API_KEY")
+            {
                 "GEMINI_API_KEY=".to_string()
             } else {
                 line.to_string()
@@ -54,11 +61,20 @@ fn blank_key(contents: &str) -> String {
 }
 
 /// Idempotent: after the key is blanked a rerun finds nothing to move. The file is never deleted.
-pub fn migrate_legacy_env(env_path: &Path, store: &dyn KeyStore, conn: &Connection) -> Result<(), AppError> {
-    let Ok(contents) = std::fs::read_to_string(env_path) else { return Ok(()) };
+pub fn migrate_legacy_env(
+    env_path: &Path,
+    store: &dyn KeyStore,
+    conn: &Connection,
+) -> Result<(), AppError> {
+    let Ok(contents) = std::fs::read_to_string(env_path) else {
+        return Ok(());
+    };
     let values = parse_env(&contents);
 
-    for (env_key, setting) in [("GEMINI_MODEL", "ai.geminiModel"), ("GEMINI_FAST_MODEL", "ai.geminiFastModel")] {
+    for (env_key, setting) in [
+        ("GEMINI_MODEL", "ai.geminiModel"),
+        ("GEMINI_FAST_MODEL", "ai.geminiFastModel"),
+    ] {
         if let Some(v) = values.get(env_key) {
             if !settings::is_stored(conn, setting)? {
                 let _ = settings::set(conn, setting, &json!(v)); // invalid values are ignored
@@ -94,14 +110,21 @@ mod tests {
 
     #[test]
     fn keeps_values_containing_equals_signs() {
-        assert_eq!(parse_env("GEMINI_API_KEY=abc=def\n")["GEMINI_API_KEY"], "abc=def");
+        assert_eq!(
+            parse_env("GEMINI_API_KEY=abc=def\n")["GEMINI_API_KEY"],
+            "abc=def"
+        );
     }
 
     #[test]
     fn migrates_key_and_models_idempotently() {
         let dir = tempfile::tempdir().unwrap();
         let env = dir.path().join(".env");
-        std::fs::write(&env, "# keep me\nGEMINI_API_KEY=AIza-real\nGEMINI_MODEL=my-model\n").unwrap();
+        std::fs::write(
+            &env,
+            "# keep me\nGEMINI_API_KEY=AIza-real\nGEMINI_MODEL=my-model\n",
+        )
+        .unwrap();
         let db = db::open(&dir.path().join("t.db")).unwrap();
         let conn = db.conn.lock().unwrap();
         let store = MemStore::default();
@@ -110,7 +133,10 @@ mod tests {
         assert_eq!(store.get().unwrap().as_deref(), Some("AIza-real"));
         let after = std::fs::read_to_string(&env).unwrap();
         assert_eq!(after, "# keep me\nGEMINI_API_KEY=\nGEMINI_MODEL=my-model\n");
-        assert_eq!(settings::get_all(&conn).unwrap()["ai.geminiModel"], json!("my-model"));
+        assert_eq!(
+            settings::get_all(&conn).unwrap()["ai.geminiModel"],
+            json!("my-model")
+        );
 
         // Rerun with a different keyring value: nothing is overwritten.
         store.set("newer").unwrap();

@@ -43,6 +43,9 @@ jobs:
       - name: Typecheck
         run: npx tsc --noEmit
 
+      - name: Lint (includes layer-boundary rules)
+        run: npm run lint
+
       - name: Unit tests
         run: npm test
 
@@ -104,6 +107,9 @@ jobs:
       - name: Tests
         working-directory: src-tauri
         run: cargo test
+
+      - name: Generated TypeScript types are up to date
+        run: git diff --exit-code -- src/infra/ipc/generated
 
   vulnerabilities:
     name: Dependency vulnerability scan

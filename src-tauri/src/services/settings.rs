@@ -18,23 +18,56 @@ fn one_of(v: &Value, options: &[&str]) -> bool {
 }
 
 fn non_empty_str(v: &Value) -> bool {
-    v.as_str().is_some_and(|s| !s.trim().is_empty() && s.len() <= 200)
+    v.as_str()
+        .is_some_and(|s| !s.trim().is_empty() && s.len() <= 200)
 }
 
 const REGISTRY: &[Def] = &[
-    Def { key: "floorplan.displayUnit", default: || json!("ft"), valid: |v| one_of(v, &["ft", "in", "mm", "cm", "m"]) },
-    Def { key: "floorplan.showFurniture", default: || json!(true), valid: |v| v.is_boolean() },
-    Def { key: "floorplan.environment", default: || json!("sunny"), valid: |v| one_of(v, &["sunny", "night"]) },
+    Def {
+        key: "floorplan.displayUnit",
+        default: || json!("ft"),
+        valid: |v| one_of(v, &["ft", "in", "mm", "cm", "m"]),
+    },
+    Def {
+        key: "floorplan.showFurniture",
+        default: || json!(true),
+        valid: |v| v.is_boolean(),
+    },
+    Def {
+        key: "floorplan.environment",
+        default: || json!("sunny"),
+        valid: |v| one_of(v, &["sunny", "night"]),
+    },
     Def {
         key: "floorplan.furnitureScaleFactor",
         default: || json!(1),
         valid: |v| v.as_f64().is_some_and(|n| (0.1..=3.0).contains(&n)),
     },
-    Def { key: "ai.providerPreference", default: || json!("auto"), valid: |v| one_of(v, &["auto", "gemini", "ollama"]) },
-    Def { key: "ai.geminiModel", default: || json!("gemini-4-hydrogen"), valid: non_empty_str },
-    Def { key: "ai.geminiFastModel", default: || json!("gemini-3.5-flash-lite"), valid: non_empty_str },
-    Def { key: MIGRATION_FLAG, default: || json!(false), valid: |v| v.is_boolean() },
-    Def { key: AI_LOG_MIGRATION_FLAG, default: || json!(false), valid: |v| v.is_boolean() },
+    Def {
+        key: "ai.providerPreference",
+        default: || json!("auto"),
+        valid: |v| one_of(v, &["auto", "gemini", "ollama"]),
+    },
+    Def {
+        key: "ai.geminiModel",
+        default: || json!("gemini-4-hydrogen"),
+        valid: non_empty_str,
+    },
+    Def {
+        key: "ai.geminiFastModel",
+        default: || json!("gemini-3.5-flash-lite"),
+        valid: non_empty_str,
+    },
+    Def {
+        key: MIGRATION_FLAG,
+        default: || json!(false),
+        valid: |v| v.is_boolean(),
+    },
+    Def {
+        key: AI_LOG_MIGRATION_FLAG,
+        default: || json!(false),
+        valid: |v| v.is_boolean(),
+    },
 ];
 
 fn def(key: &str) -> Option<&'static Def> {
@@ -71,9 +104,14 @@ pub fn is_stored(conn: &Connection, key: &str) -> Result<bool, AppError> {
 }
 
 pub fn set(conn: &Connection, key: &str, value: &Value) -> Result<Map<String, Value>, AppError> {
-    let d = def(key).ok_or_else(|| AppError::new(ErrorCode::Validation, format!("Unknown setting \"{key}\".")))?;
+    let d = def(key).ok_or_else(|| {
+        AppError::new(ErrorCode::Validation, format!("Unknown setting \"{key}\"."))
+    })?;
     if !(d.valid)(value) {
-        return Err(AppError::new(ErrorCode::Validation, format!("Invalid value for setting \"{key}\".")));
+        return Err(AppError::new(
+            ErrorCode::Validation,
+            format!("Invalid value for setting \"{key}\"."),
+        ));
     }
     conn.execute(
         "INSERT INTO settings (key, value_json) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json",
@@ -84,19 +122,30 @@ pub fn set(conn: &Connection, key: &str, value: &Value) -> Result<Map<String, Va
 
 /// One-shot import of legacy localStorage preferences (string values keyed by the legacy storage key).
 /// Unknown or invalid values are ignored. Guarded by `migration.localStorageV1`.
-pub fn import_legacy(conn: &Connection, prefs: &std::collections::HashMap<String, String>) -> Result<Map<String, Value>, AppError> {
+pub fn import_legacy(
+    conn: &Connection,
+    prefs: &std::collections::HashMap<String, String>,
+) -> Result<Map<String, Value>, AppError> {
     if get_all(conn)?.get(MIGRATION_FLAG) == Some(&json!(true)) {
         return get_all(conn);
     }
     const MAP: &[(&str, &str)] = &[
         ("floorplan-studio:display-unit", "floorplan.displayUnit"),
         ("floorplan-studio:show-furniture", "floorplan.showFurniture"),
-        ("floorplan-studio:scene-environment", "floorplan.environment"),
-        ("floorplan-studio:furniture-scale-factor", "floorplan.furnitureScaleFactor"),
+        (
+            "floorplan-studio:scene-environment",
+            "floorplan.environment",
+        ),
+        (
+            "floorplan-studio:furniture-scale-factor",
+            "floorplan.furnitureScaleFactor",
+        ),
         ("floorplan-studio:ai-provider", "ai.providerPreference"),
     ];
     for (legacy, key) in MAP {
-        let Some(raw) = prefs.get(*legacy) else { continue };
+        let Some(raw) = prefs.get(*legacy) else {
+            continue;
+        };
         let value = match *key {
             "floorplan.showFurniture" => json!(raw != "false"),
             "floorplan.furnitureScaleFactor" => match raw.trim().parse::<f64>() {
@@ -138,7 +187,10 @@ mod tests {
     fn rejects_unknown_key_and_bad_values() {
         let (_d, db) = conn();
         let c = db.conn.lock().unwrap();
-        assert_eq!(set(&c, "nope", &json!(1)).unwrap_err().code, ErrorCode::Validation);
+        assert_eq!(
+            set(&c, "nope", &json!(1)).unwrap_err().code,
+            ErrorCode::Validation
+        );
         assert!(set(&c, "floorplan.furnitureScaleFactor", &json!(5)).is_err());
         assert!(set(&c, "floorplan.displayUnit", &json!("yd")).is_err());
         assert!(set(&c, "ai.geminiModel", &json!("  ")).is_err());
@@ -148,9 +200,22 @@ mod tests {
     fn invalid_stored_value_falls_back_without_repair() {
         let (_d, db) = conn();
         let c = db.conn.lock().unwrap();
-        c.execute("INSERT INTO settings VALUES ('floorplan.environment', '\"purple\"')", []).unwrap();
-        assert_eq!(get_all(&c).unwrap()["floorplan.environment"], json!("sunny"));
-        let stored: String = c.query_row("SELECT value_json FROM settings WHERE key='floorplan.environment'", [], |r| r.get(0)).unwrap();
+        c.execute(
+            "INSERT INTO settings VALUES ('floorplan.environment', '\"purple\"')",
+            [],
+        )
+        .unwrap();
+        assert_eq!(
+            get_all(&c).unwrap()["floorplan.environment"],
+            json!("sunny")
+        );
+        let stored: String = c
+            .query_row(
+                "SELECT value_json FROM settings WHERE key='floorplan.environment'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
         assert_eq!(stored, "\"purple\"");
     }
 
@@ -176,7 +241,14 @@ mod tests {
         assert_eq!(all["ai.providerPreference"], json!("auto"));
         assert_eq!(all[MIGRATION_FLAG], json!(true));
 
-        let other: HashMap<String, String> = [("floorplan-studio:display-unit".to_string(), "cm".to_string())].into();
-        assert_eq!(import_legacy(&c, &other).unwrap()["floorplan.displayUnit"], json!("m"));
+        let other: HashMap<String, String> = [(
+            "floorplan-studio:display-unit".to_string(),
+            "cm".to_string(),
+        )]
+        .into();
+        assert_eq!(
+            import_legacy(&c, &other).unwrap()["floorplan.displayUnit"],
+            json!("m")
+        );
     }
 }

@@ -109,7 +109,9 @@ fn model_name_ok(m: &str) -> bool {
     let b = m.as_bytes();
     (2..=81).contains(&b.len())
         && b[0].is_ascii_alphanumeric()
-        && b[1..].iter().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-' | b':' | b'/'))
+        && b[1..]
+            .iter()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-' | b':' | b'/'))
 }
 
 pub fn validate(req: AiGenerateRequest) -> Result<ValidRequest, AppError> {
@@ -151,7 +153,9 @@ pub fn validate(req: AiGenerateRequest) -> Result<ValidRequest, AppError> {
     }
     if let Some(n) = req.max_output_tokens {
         if !(1..=MAX_OUTPUT_TOKENS).contains(&n) {
-            return Err(invalid("maxOutputTokens must be an integer between 1 and 32768."));
+            return Err(invalid(
+                "maxOutputTokens must be an integer between 1 and 32768.",
+            ));
         }
     }
     if let Some(s) = &req.response_json_schema {
@@ -190,7 +194,9 @@ mod tests {
 
     fn req(v: Value) -> Result<AiGenerateRequest, serde_json::Error> {
         let mut base = json!({ "requestId": "r1", "operation": "op", "prompt": "hi" });
-        base.as_object_mut().unwrap().extend(v.as_object().unwrap().clone());
+        base.as_object_mut()
+            .unwrap()
+            .extend(v.as_object().unwrap().clone());
         serde_json::from_value(base)
     }
 
@@ -216,15 +222,42 @@ mod tests {
         let long_sys = "x".repeat(8_001);
         let cases = [
             (json!({ "prompt": "  " }), "prompt cannot be empty."),
-            (json!({ "prompt": long }), "prompt cannot exceed 20,000 characters."),
-            (json!({ "systemInstruction": long_sys }), "systemInstruction cannot exceed 8,000 characters."),
-            (json!({ "model": "Bad Model!" }), "model contains unsupported characters."),
-            (json!({ "model": "  " }), "model must be a non-empty string."),
-            (json!({ "temperature": 2.5 }), "temperature must be a number between 0 and 2."),
-            (json!({ "temperature": -0.1 }), "temperature must be a number between 0 and 2."),
-            (json!({ "maxOutputTokens": 0 }), "maxOutputTokens must be an integer between 1 and 32768."),
-            (json!({ "maxOutputTokens": 40000 }), "maxOutputTokens must be an integer between 1 and 32768."),
-            (json!({ "responseJsonSchema": "nope" }), "responseJsonSchema must be a JSON object."),
+            (
+                json!({ "prompt": long }),
+                "prompt cannot exceed 20,000 characters.",
+            ),
+            (
+                json!({ "systemInstruction": long_sys }),
+                "systemInstruction cannot exceed 8,000 characters.",
+            ),
+            (
+                json!({ "model": "Bad Model!" }),
+                "model contains unsupported characters.",
+            ),
+            (
+                json!({ "model": "  " }),
+                "model must be a non-empty string.",
+            ),
+            (
+                json!({ "temperature": 2.5 }),
+                "temperature must be a number between 0 and 2.",
+            ),
+            (
+                json!({ "temperature": -0.1 }),
+                "temperature must be a number between 0 and 2.",
+            ),
+            (
+                json!({ "maxOutputTokens": 0 }),
+                "maxOutputTokens must be an integer between 1 and 32768.",
+            ),
+            (
+                json!({ "maxOutputTokens": 40000 }),
+                "maxOutputTokens must be an integer between 1 and 32768.",
+            ),
+            (
+                json!({ "responseJsonSchema": "nope" }),
+                "responseJsonSchema must be a JSON object.",
+            ),
         ];
         for (input, message) in cases {
             let e = check(input.clone()).unwrap_err();

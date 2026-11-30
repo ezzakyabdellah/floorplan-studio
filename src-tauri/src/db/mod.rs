@@ -29,7 +29,10 @@ pub fn open(path: &Path) -> Result<Db, AppError> {
     migrations()
         .to_latest(&mut conn)
         .map_err(|e| AppError::new(ErrorCode::Storage, format!("Migration failed: {e}")))?;
-    Ok(Db { conn: Mutex::new(conn), path: path.to_path_buf() })
+    Ok(Db {
+        conn: Mutex::new(conn),
+        path: path.to_path_buf(),
+    })
 }
 
 pub fn schema_version(conn: &Connection) -> Result<u32, AppError> {
@@ -58,7 +61,9 @@ mod tests {
             )
             .unwrap();
         assert_eq!(n, 5);
-        let fk: i64 = conn.pragma_query_value(None, "foreign_keys", |r| r.get(0)).unwrap();
+        let fk: i64 = conn
+            .pragma_query_value(None, "foreign_keys", |r| r.get(0))
+            .unwrap();
         assert_eq!(fk, 1);
     }
 
@@ -67,7 +72,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let db = open(&dir.path().join("t.db")).unwrap();
         let conn = db.conn.lock().unwrap();
-        let r = conn.execute("INSERT INTO projects VALUES ('a','bogus','n','{}',1,'x','x')", []);
+        let r = conn.execute(
+            "INSERT INTO projects VALUES ('a','bogus','n','{}',1,'x','x')",
+            [],
+        );
         assert!(r.is_err());
     }
 }
