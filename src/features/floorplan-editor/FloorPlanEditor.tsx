@@ -3,6 +3,7 @@ import { useFloorPlanStore } from "../../state/floorPlanStore";
 import { useProjectStore } from "../../state/projectStore";
 import { Panel } from "../../shared/ui/Panel";
 import { CompliancePanel } from "../compliance/CompliancePanel";
+import { ImageImporter, type ImportInfo } from "../image-import/ImageImporter";
 import { RevisionDrawer } from "../home/RevisionDrawer";
 import { Canvas2D } from "./canvas/Canvas2D";
 import { FileMenu } from "./FileMenu";
@@ -22,6 +23,8 @@ export function FloorPlanEditor() {
   const activeView = useFloorPlanStore((s) => s.activeView);
   const panel = useFloorPlanStore((s) => s.panel);
   const [showRevisions, setShowRevisions] = useState(false);
+  const [importerOpen, setImporterOpen] = useState(false);
+  const [importNote, setImportNote] = useState<string | null>(null);
 
   useEffect(() => {
     const project = useProjectStore.getState().current;
@@ -36,7 +39,15 @@ export function FloorPlanEditor() {
 
   return (
     <div className="flex h-full min-h-[560px] flex-col overflow-hidden rounded-lg border border-line">
-      <FileMenu onToggleRevisions={() => setShowRevisions((v) => !v)} />
+      <FileMenu onToggleRevisions={() => setShowRevisions((v) => !v)} onImportImage={() => setImporterOpen(true)} />
+      {importNote ? (
+        <div role="status" className="flex items-center justify-between gap-3 border-b border-line bg-accent/10 px-3 py-1.5 text-xs text-slate-200">
+          <span>{importNote}</span>
+          <button type="button" onClick={() => setImportNote(null)} aria-label="Dismiss" className="text-slate-400 hover:text-slate-100">
+            ×
+          </button>
+        </div>
+      ) : null}
       <Toolbar />
       <div className="flex min-h-0 flex-1">
         <FurniturePalette />
@@ -53,6 +64,17 @@ export function FloorPlanEditor() {
         {panel === "compliance" ? <CompliancePanel /> : null}
         <Inspector />
       </div>
+      <ImageImporter
+        open={importerOpen}
+        onClose={() => setImporterOpen(false)}
+        onImported={(walls, openings, name, info) => setImportNote(describeImport(walls, openings, name, info))}
+      />
     </div>
   );
+}
+
+function describeImport(walls: number, openings: number, name: string, info: ImportInfo): string {
+  const how = info.source === "onnx" ? "AI vision model" : "heuristic vectorizer";
+  const why = info.source === "heuristic" && info.fallbackReason ? ` (${info.fallbackReason})` : "";
+  return `Imported "${name}": ${walls} walls, ${openings} openings via the ${how}${why}.`;
 }

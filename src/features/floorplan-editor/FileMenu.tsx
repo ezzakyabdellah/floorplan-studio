@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Download, RotateCcw } from "lucide-react";
+import { Download, ImagePlus, RotateCcw } from "lucide-react";
 import { exportSceneFile } from "../../services/projectService";
 import { useFloorPlanStore } from "../../state/floorPlanStore";
 import { useProjectStore } from "../../state/projectStore";
 import { Button } from "../../shared/ui/Button";
 
-export function FileMenu({ onToggleRevisions }: { onToggleRevisions: () => void }) {
+export function FileMenu({ onToggleRevisions, onImportImage }: { onToggleRevisions: () => void; onImportImage: () => void }) {
   const { resetScene } = useFloorPlanStore();
   const current = useProjectStore((s) => s.current);
   const saveError = useProjectStore((s) => s.saveError);
@@ -34,6 +34,10 @@ export function FileMenu({ onToggleRevisions }: { onToggleRevisions: () => void 
       <Button onClick={() => void exportScene()}>
         <Download className="mr-1 inline h-3.5 w-3.5" />
         Export JSON
+      </Button>
+      <Button onClick={onImportImage}>
+        <ImagePlus className="mr-1 inline h-3.5 w-3.5" />
+        Import image
       </Button>
       <Button onClick={onToggleRevisions}>Revisions</Button>
       <Button
