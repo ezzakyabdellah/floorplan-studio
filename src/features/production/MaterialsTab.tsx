@@ -7,6 +7,7 @@ import { selectProduction } from "../../state/stairSelectors";
 import { useStairStore } from "../../state/stairStore";
 import { Button } from "../../shared/ui/Button";
 import { AdvisorsCard } from "./AdvisorsCard";
+import { ExportsCard } from "./ExportsCard";
 import { CostCard } from "./CostCard";
 import { CutPlan } from "./CutPlan";
 import { MaterialsTable } from "./MaterialsTable";
@@ -59,6 +60,7 @@ export function MaterialsTab() {
       <MaterialsTable lines={plan.materials} units={design.units} displayUnit={design.displayUnit} />
       <CutPlan result={plan.cuts} units={design.units} displayUnit={design.displayUnit} />
       <CostCard estimate={plan.cost} />
+      <ExportsCard />
       <AdvisorsCard />
     </div>
   );
