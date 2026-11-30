@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { savePng, type CaptureSource } from "./exportService";
+import { saveFile, savePng, type CaptureSource } from "./exportService";
 
 const canvasWith = (blob: Blob | null): CaptureSource => ({
   toBlob: (callback, type) => {
@@ -37,5 +37,34 @@ describe("savePng", () => {
       throw new Error("disk full");
     });
     expect(!r.ok && r.error.message).toBe("disk full");
+  });
+});
+
+describe("saveFile", () => {
+  it("encodes text as UTF-8 and offers the matching file type", async () => {
+    const save = vi.fn(async () => "C:/out/bom.csv");
+    const r = await saveFile("bom.csv", "csv", '"é","b"', save);
+    expect(r).toEqual({ ok: true, value: "C:/out/bom.csv" });
+    const [bytes, name, filter, mime] = save.mock.calls[0] as unknown as [Uint8Array, string, { name: string; extensions: string[] }, string];
+    expect(new TextDecoder().decode(bytes)).toBe('"é","b"');
+    expect(name).toBe("bom.csv");
+    expect(filter).toEqual({ name: "CSV file", extensions: ["csv"] });
+    expect(mime).toBe("text/csv;charset=utf-8");
+  });
+
+  it("passes binary data through untouched", async () => {
+    const save = vi.fn(async () => "x.pdf");
+    const data = new Uint8Array([37, 80, 68, 70]);
+    await saveFile("x.pdf", "pdf", data, save);
+    expect((save.mock.calls[0] as unknown as [Uint8Array])[0]).toBe(data);
+    expect((save.mock.calls[0] as unknown as [unknown, unknown, unknown, string])[3]).toBe("application/pdf");
+  });
+
+  it("a cancelled dialog is success with no path, a failed write is an error", async () => {
+    expect(await saveFile("x.stl", "stl", "solid", async () => null)).toEqual({ ok: true, value: null });
+    const failed = await saveFile("x.dxf", "dxf", "0", async () => {
+      throw new Error("read-only folder");
+    });
+    expect(!failed.ok && failed.error.message).toBe("read-only folder");
   });
 });
