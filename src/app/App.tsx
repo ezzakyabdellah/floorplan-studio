@@ -11,12 +11,11 @@ import { importLegacyAiLog } from "../services/ai/aiAdminService";
 import { importLegacyStairLibrary } from "../services/projectService";
 import { useProjectStore } from "../state/projectStore";
 import { useSettingsStore } from "../state/settingsStore";
+import { useUiStore, type Screen } from "../state/uiStore";
 import { Button } from "../shared/ui/Button";
 import { Panel } from "../shared/ui/Panel";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { FatalScreen } from "./FatalScreen";
-
-export type Screen = "home" | "floorplan" | "stairs" | "settings";
 
 const SCREEN_LABELS: Record<Screen, string> = {
   home: "Home",
@@ -40,7 +39,8 @@ function StairPlaceholder() {
 }
 
 export function App() {
-  const [screen, setScreen] = useState<Screen>("home");
+  const screen = useUiStore((s) => s.screen);
+  const setScreen = useUiStore((s) => s.setScreen);
   const [fatal, setFatal] = useState<string | null>(null);
   const loadSettings = useSettingsStore((s) => s.load);
   const refreshProjects = useProjectStore((s) => s.refresh);

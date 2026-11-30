@@ -3,7 +3,6 @@ import { getSceneBounds } from "../../domain/floorplan/geometry";
 import { useFloorPlanStore } from "../../state/floorPlanStore";
 import { useSettingsStore } from "../../state/settingsStore";
 import { FURNITURE_DRAG_TYPE } from "../../shared/dnd";
-import { FurnishControl } from "../furniture/FurnishControl";
 import { ScaleSlider } from "../furniture/ScaleSlider";
 
 const CATEGORIES = ["Bedroom", "Living", "Dining", "Office"] as const;
@@ -23,7 +22,6 @@ export function FurniturePalette() {
   return (
     <aside className="w-52 shrink-0 space-y-3 overflow-y-auto border-r border-line bg-panel p-3">
       <h3 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">Furniture</h3>
-      <FurnishControl />
       <ScaleSlider />
       {CATEGORIES.map((category) => (
         <section key={category} className="space-y-1">

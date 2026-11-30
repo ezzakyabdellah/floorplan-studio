@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { AlertTriangle, ClipboardPaste, Loader2, Sparkles, Square } from "lucide-react";
+import { describeAiError } from "../../domain/assistant/errorMessages";
 import type { GeneratedFloorPlan } from "../../domain/layout/generatedPlan";
 import type { RetryLimitDetails } from "../../services/ai/aiClient";
 import { BRIEF_MAX_LENGTH, generateFloorPlanFromPrompt, parsePastedPlan } from "../../services/floorPlanGenerationService";
@@ -12,8 +13,8 @@ type Retry = { details: RetryLimitDetails; resolve: (keepTrying: boolean) => voi
 
 const MAX_LOG_LINES = 8;
 
-/** Brief → three validated AI passes → deterministic layout → imported plan. Or paste a semantic plan as JSON. */
-export function GeneratePanel() {
+/** Generate tab: brief → three validated AI passes → deterministic layout → imported plan. Or paste a semantic plan as JSON. */
+export function GenerateTab() {
   const importPlan = useFloorPlanStore((s) => s.importPlan);
   const [mode, setMode] = useState<Mode>("describe");
   const [text, setText] = useState("");
@@ -47,7 +48,7 @@ export function GeneratePanel() {
     setRetry(null);
     setBusy(false);
     if (response.ok) apply(response.value);
-    else if (response.error.code !== "CANCELLED") setError(response.error.message);
+    else if (response.error.code !== "CANCELLED") setError(describeAiError(response.error).text);
   };
 
   const build = () => {

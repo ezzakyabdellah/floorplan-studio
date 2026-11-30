@@ -175,3 +175,16 @@ export function complianceFocus(check: ComplianceCheck): { kind: "wall" | "openi
   if (!check.relatedId) return null;
   return { kind: check.rule === "egress" ? "opening" : "wall", id: check.relatedId };
 }
+
+/** Plain-text report used when no AI provider is reachable. */
+export function offlineAuditText(report: ComplianceReport): string {
+  return [
+    "Offline deterministic audit. No AI provider is reachable, so the local rule engine produced this result.",
+    "",
+    ...report.checks.map((check) => `[${check.status.toUpperCase()}] ${check.title}: ${check.detail}`),
+    "",
+    report.allPassing
+      ? "Result: all deterministic checks are passing."
+      : `Result: ${report.failCount} failed and ${report.warningCount} warning${report.warningCount === 1 ? "" : "s"}.`,
+  ].join("\n");
+}
