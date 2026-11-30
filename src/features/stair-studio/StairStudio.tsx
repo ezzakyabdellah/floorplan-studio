@@ -8,6 +8,7 @@ import { Panel } from "../../shared/ui/Panel";
 import { cn } from "../../shared/ui/cn";
 import { RevisionDrawer } from "../home/RevisionDrawer";
 import { MaterialsTab } from "../production/MaterialsTab";
+import { WorkshopDrawings } from "../production/WorkshopDrawings";
 import { AuditPanel } from "./AuditPanel";
 import { CopilotPanel } from "./CopilotPanel";
 import { MetricsPanel } from "./MetricsPanel";
@@ -17,7 +18,7 @@ import { RampHelper } from "./RampHelper";
 // three.js is only needed once the 3D tab is opened.
 const StairViewport = lazy(() => import("./viewport/StairViewport").then((m) => ({ default: m.StairViewport })));
 
-type Tab = "calculator" | "model" | "materials";
+type Tab = "calculator" | "model" | "materials" | "drawings";
 
 /** Loads the open stair project into the stair store whenever a project is (re)loaded. */
 export function StairStudio() {
@@ -99,7 +100,7 @@ export function StairStudio() {
       </div>
 
       <div role="tablist" aria-label="Studio sections" className="flex gap-1 border-b border-line">
-        {([["calculator", "Calculator"], ["model", "3D model"], ["materials", "Materials & cuts"]] as const).map(([id, label]) => (
+        {([["calculator", "Calculator"], ["model", "3D model"], ["materials", "Materials & cuts"], ["drawings", "Shop drawings"]] as const).map(([id, label]) => (
           <button
             key={id}
             role="tab"
@@ -121,7 +122,12 @@ export function StairStudio() {
       ) : null}
       {saveError ? <p className="text-xs text-red-300">{saveError}</p> : null}
 
-      {tab === "materials" ? (
+      {tab === "drawings" ? (
+        <div className="space-y-4">
+          <WorkshopDrawings />
+          {showRevisions ? <RevisionDrawer /> : null}
+        </div>
+      ) : tab === "materials" ? (
         <div className="space-y-4">
           <MaterialsTab />
           {showRevisions ? <RevisionDrawer /> : null}

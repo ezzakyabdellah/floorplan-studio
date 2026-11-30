@@ -25,11 +25,12 @@ export async function savePng(canvas: CaptureSource, filename: string, save: Sav
   }
 }
 
-export type ExportExtension = "csv" | "dxf" | "stl" | "pdf";
+export type ExportExtension = "csv" | "svg" | "dxf" | "stl" | "pdf";
 
 const FILE_TYPES: Record<ExportExtension, { mime: string; label: string }> = {
   csv: { mime: "text/csv;charset=utf-8", label: "CSV file" },
   dxf: { mime: "application/dxf", label: "DXF file" },
+  svg: { mime: "image/svg+xml;charset=utf-8", label: "Scalable Vector Graphics" },
   stl: { mime: "model/stl", label: "STL file" },
   pdf: { mime: "application/pdf", label: "PDF file" },
 };
