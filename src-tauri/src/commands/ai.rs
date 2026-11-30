@@ -125,6 +125,19 @@ fn checked_export_path(path: &str) -> Result<PathBuf, AppError> {
     Ok(p.to_path_buf())
 }
 
+/// Lets the UI log an error it detected itself (for example invalid model output) alongside gateway entries.
+#[tauri::command]
+pub fn ai_log_record_error(
+    db: State<'_, Db>,
+    operation: String,
+    provider: Option<String>,
+    model: Option<String>,
+    message: String,
+) -> Result<(), AppError> {
+    let conn = lock(&db)?;
+    ai_log::record_client_error(&conn, &now_iso(), &operation, provider.as_deref(), model.as_deref(), &message)
+}
+
 #[tauri::command]
 pub fn ai_log_export(db: State<'_, Db>, path: String) -> Result<(), AppError> {
     let target = checked_export_path(&path)?;

@@ -16,6 +16,8 @@ type StairState = {
   updateDesignParameters: (patch: ProjectParametersPatch) => Result<ProjectState>;
   setUnits: (units: EngineeringUnits) => Result<ProjectState>;
   setDisplayUnit: (displayUnit: LengthUnit) => Result<ProjectState>;
+  /** Puts back an earlier design (for example undoing an applied copilot patch). */
+  restore: (design: ProjectState) => void;
   /** Deterministic code audit of the current design. */
   auditBuildingCode: () => AuditReport;
   reset: () => void;
@@ -59,6 +61,8 @@ export const useStairStore = create<StairState>((set, get) => {
 
     setUnits: (units) => get().updateDesignParameters({ units }),
     setDisplayUnit: (displayUnit) => get().updateDesignParameters({ displayUnit }),
+
+    restore: (design) => commit(design),
 
     auditBuildingCode: () => runBuildingCodeAudit(get().design),
 

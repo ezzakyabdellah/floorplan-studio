@@ -24,3 +24,7 @@ export const aiLogExport = (path: string) => call("ai_log_export", { path }, z.n
 
 export const aiLogImportLegacy = (localStorageText: string | null) =>
   call("ai_log_import_legacy", { localStorageText }, z.number().int());
+
+/** Records an error the app detected itself (for example invalid model output) in the AI log. */
+export const aiLogRecordError = (operation: string, message: string, provider?: string, model?: string) =>
+  call("ai_log_record_error", { operation, provider: provider ?? null, model: model ?? null, message }, z.null());

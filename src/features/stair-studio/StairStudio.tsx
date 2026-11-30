@@ -8,6 +8,7 @@ import { Panel } from "../../shared/ui/Panel";
 import { cn } from "../../shared/ui/cn";
 import { RevisionDrawer } from "../home/RevisionDrawer";
 import { AuditPanel } from "./AuditPanel";
+import { CopilotPanel } from "./CopilotPanel";
 import { MetricsPanel } from "./MetricsPanel";
 import { ParamsForm } from "./ParamsForm";
 import { RampHelper } from "./RampHelper";
@@ -135,6 +136,7 @@ export function StairStudio() {
           </div>
           <div className="space-y-4">
             <AuditPanel />
+            <CopilotPanel />
             {showRevisions ? <RevisionDrawer /> : null}
           </div>
         </div>

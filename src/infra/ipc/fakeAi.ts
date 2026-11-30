@@ -67,5 +67,9 @@ export const aiHandlers: Record<string, (args: Args) => unknown> = {
   ai_status: () => status,
   ai_log_list: () => logEntries,
   ai_log_export: () => null,
+  ai_log_record_error: (args) => {
+    logEntries.unshift({ id: logEntries.length + 1, ts: "2024-01-01T00:00:00Z", operation: args?.operation, provider: args?.provider ?? "unknown", model: args?.model ?? "unknown", outcome: "error", error: args?.message });
+    return null;
+  },
   ai_log_import_legacy: () => 0,
 };

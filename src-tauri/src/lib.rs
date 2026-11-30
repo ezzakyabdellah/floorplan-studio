@@ -67,6 +67,7 @@ pub fn run() {
             commands::ai::ai_cancel,
             commands::ai::ai_status,
             commands::ai::ai_log_list,
+            commands::ai::ai_log_record_error,
             commands::ai::ai_log_export,
             commands::ai::ai_log_import_legacy,
         ])

@@ -35,6 +35,24 @@ pub fn record(conn: &Connection, ts: &str, operation: &str, provider: &str, mode
     repo::trim(conn)
 }
 
+/// Records an error the app detected itself (for example a model reply that failed validation), so the AI
+/// log still shows it. The message is trimmed and capped; the operation label is required.
+pub fn record_client_error(conn: &Connection, ts: &str, operation: &str, provider: Option<&str>, model: Option<&str>, message: &str) -> Result<(), AppError> {
+    const MAX_LABEL: usize = 120;
+    const MAX_MESSAGE: usize = 2000;
+    let operation = operation.trim();
+    if operation.is_empty() || operation.chars().count() > MAX_LABEL {
+        return Err(AppError::new(ErrorCode::Validation, "operation must be 1 to 120 characters."));
+    }
+    let label = |v: Option<&str>| {
+        let t = v.map(str::trim).filter(|t| !t.is_empty()).unwrap_or("unknown");
+        t.chars().take(MAX_LABEL).collect::<String>()
+    };
+    let message: String = message.trim().chars().take(MAX_MESSAGE).collect();
+    let message = if message.is_empty() { "Unknown error.".to_string() } else { message };
+    record(conn, ts, operation, &label(provider), &label(model), Err(&message))
+}
+
 pub fn list(conn: &Connection, limit: Option<i64>, before: Option<i64>) -> Result<Vec<AiLogEntry>, AppError> {
     let limit = limit.unwrap_or(100);
     if !(1..=MAX_LIST).contains(&limit) {
@@ -146,6 +164,20 @@ mod tests {
         assert_eq!(n, 5000);
         let oldest: String = c.query_row("SELECT ts FROM ai_log ORDER BY id LIMIT 1", [], |r| r.get(0)).unwrap();
         assert_eq!(oldest, "00011");
+    }
+
+    #[test]
+    fn client_errors_are_validated_capped_and_logged_as_errors() {
+        let (_d, db) = open();
+        let c = db.conn.lock().unwrap();
+        record_client_error(&c, "t1", " stairs-copilot ", None, Some("  "), &"x".repeat(5000)).unwrap();
+        let e = &list(&c, None, None).unwrap()[0];
+        assert_eq!((e.operation.as_str(), e.provider.as_str(), e.model.as_str(), e.outcome.as_str()), ("stairs-copilot", "unknown", "unknown", "error"));
+        assert_eq!(e.error.as_ref().unwrap().chars().count(), 2000);
+        record_client_error(&c, "t2", "op", Some("gemini"), Some("m"), "   ").unwrap();
+        assert_eq!(list(&c, Some(1), None).unwrap()[0].error.as_deref(), Some("Unknown error."));
+        assert_eq!(record_client_error(&c, "t3", "  ", None, None, "x").unwrap_err().code, ErrorCode::Validation);
+        assert_eq!(record_client_error(&c, "t3", &"o".repeat(121), None, None, "x").unwrap_err().code, ErrorCode::Validation);
     }
 
     #[test]
