@@ -1,4 +1,4 @@
-import { DoorOpen, MousePointer2, Redo2, Ruler, ShieldCheck, Square, Undo2 } from "lucide-react";
+import { DoorOpen, MousePointer2, Redo2, Ruler, ShieldCheck, Sparkles, Square, Undo2 } from "lucide-react";
 import type { ComponentType } from "react";
 import { FLOOR_PLAN_UNIT_OPTIONS } from "../../domain/floorplan/units";
 import type { ActiveTool } from "../../domain/floorplan/types";
@@ -67,6 +67,16 @@ export function Toolbar() {
       >
         <ShieldCheck className="h-3.5 w-3.5" />
         Compliance
+      </button>
+
+      <button
+        type="button"
+        aria-pressed={panel === "ai"}
+        onClick={() => togglePanel("ai")}
+        className={cn(button, panel === "ai" ? "border-accent bg-accent/10 text-accent" : "border-line text-slate-300")}
+      >
+        <Sparkles className="h-3.5 w-3.5" />
+        AI
       </button>
 
       <label className="ml-auto flex items-center gap-2 text-xs text-slate-400">

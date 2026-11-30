@@ -106,6 +106,14 @@ export function generateText(prompt: string, opts: GenerateOptions = {}): Promis
   return send(prompt, opts);
 }
 
+/**
+ * JSON mode (schema-constrained where the provider supports it) that returns the raw text without parsing it.
+ * For flows that validate with their own rules and feed the exact output back into a correction prompt.
+ */
+export function generateJsonText(prompt: string, jsonSchema: Record<string, unknown>, opts: GenerateOptions = {}): Promise<Result<AiResult>> {
+  return send(prompt, opts, jsonSchema);
+}
+
 /** Pulls the first JSON value out of model output (handles ```json fences and surrounding prose). */
 export function extractJson(text: string): unknown {
   const trimmed = text.trim();

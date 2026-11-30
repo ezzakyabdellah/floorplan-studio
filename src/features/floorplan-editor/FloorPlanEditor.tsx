@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { useFloorPlanStore } from "../../state/floorPlanStore";
 import { useProjectStore } from "../../state/projectStore";
 import { Panel } from "../../shared/ui/Panel";
+import { AssistantPanel } from "../ai-assistant/AssistantPanel";
 import { CompliancePanel } from "../compliance/CompliancePanel";
 import { ImageImporter, type ImportInfo } from "../image-import/ImageImporter";
 import { RevisionDrawer } from "../home/RevisionDrawer";
@@ -62,6 +63,7 @@ export function FloorPlanEditor() {
         </div>
         {showRevisions ? <RevisionDrawer /> : null}
         {panel === "compliance" ? <CompliancePanel /> : null}
+        {panel === "ai" ? <AssistantPanel /> : null}
         <Inspector />
       </div>
       <ImageImporter
