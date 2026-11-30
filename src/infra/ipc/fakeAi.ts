@@ -44,6 +44,7 @@ export const aiHandlers: Record<string, (args: Args) => unknown> = {
       const cancelled = new Promise<never>((_, reject) =>
         controller.signal.addEventListener("abort", () => reject(new AppError("CANCELLED", "The AI request was cancelled."))),
       );
+      cancelled.catch(() => undefined); // never an unhandled rejection if the behavior throws first
       const result = await Promise.race([Promise.resolve(behavior(req, emit, controller.signal)), cancelled]);
       logEntries.unshift({
         id: logEntries.length + 1,
