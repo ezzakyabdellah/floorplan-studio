@@ -1,9 +1,12 @@
 import { z } from "zod";
 import { DomainError } from "../shared/errors";
+import { createDefaultProjectState, loadProjectState, toStairDoc, type StairDoc } from "./normalize";
+
+export type { StairDoc };
 
 /**
- * Persisted stair document: legacy `ProjectState` minus derived `calculatedMetrics`.
- * Field-level normalisation arrives with the stair-calculator plan; this guards the shape only.
+ * Loose structural schema for crossing the IPC boundary. Field-level validation and rounding is done by
+ * the stair normalizer (`parseStairDoc`), whose messages are user-facing.
  */
 export const stairDocSchema = z
   .object({
@@ -15,16 +18,19 @@ export const stairDocSchema = z
   })
   .passthrough();
 
-export type StairDoc = z.infer<typeof stairDocSchema>;
-
+/**
+ * Re-validates a stored stair document through the normalizer. Derived values (`calculatedMetrics`) are
+ * dropped and recomputed by the store. Unsupported documents throw "Saved project has an unsupported format."
+ */
 export function parseStairDoc(raw: unknown): StairDoc {
-  const parsed = stairDocSchema.safeParse(raw);
-  if (!parsed.success) throw new DomainError("VALIDATION", "Saved project has an unsupported format.");
-  const { calculatedMetrics: _derived, ...doc } = parsed.data as StairDoc & { calculatedMetrics?: unknown };
-  void _derived;
-  return doc as StairDoc;
+  try {
+    return toStairDoc(loadProjectState(raw));
+  } catch (error) {
+    if (error instanceof RangeError) throw new DomainError("VALIDATION", error.message);
+    throw error;
+  }
 }
 
 export function createDefaultStairDoc(): StairDoc {
-  return { projectType: "staircase", units: "imperial", displayUnit: "in", stairParams: {}, ladderParams: {} };
+  return toStairDoc(createDefaultProjectState());
 }

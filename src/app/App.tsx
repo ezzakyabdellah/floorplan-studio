@@ -6,14 +6,13 @@ import { AiStatusChip } from "../features/ai/AiStatusChip";
 import { AiLogViewer } from "../features/ai/AiLogViewer";
 import { FloorPlanEditor } from "../features/floorplan-editor/FloorPlanEditor";
 import { HomeScreen } from "../features/home/HomeScreen";
-import { RevisionDrawer } from "../features/home/RevisionDrawer";
+import { StairStudio } from "../features/stair-studio/StairStudio";
 import { importLegacyAiLog } from "../services/ai/aiAdminService";
 import { importLegacyStairLibrary } from "../services/projectService";
 import { useProjectStore } from "../state/projectStore";
 import { useSettingsStore } from "../state/settingsStore";
 import { useUiStore, type Screen } from "../state/uiStore";
 import { Button } from "../shared/ui/Button";
-import { Panel } from "../shared/ui/Panel";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { FatalScreen } from "./FatalScreen";
 
@@ -23,20 +22,6 @@ const SCREEN_LABELS: Record<Screen, string> = {
   stairs: "Stairs",
   settings: "Settings",
 };
-
-/** Placeholder until the stair studio lands; shows the open project and its revisions. */
-function StairPlaceholder() {
-  const current = useProjectStore((s) => s.current);
-  if (!current || current.kind !== "stair") return <Panel>Open or create a stair project from Home.</Panel>;
-  return (
-    <div className="space-y-4">
-      <Panel>
-        Stair editor coming in a later plan step. Open project: <strong>{current.summary.name}</strong>
-      </Panel>
-      <RevisionDrawer />
-    </div>
-  );
-}
 
 export function App() {
   const screen = useUiStore((s) => s.screen);
@@ -83,7 +68,7 @@ export function App() {
           ) : screen === "floorplan" ? (
             <FloorPlanEditor />
           ) : (
-            <StairPlaceholder />
+            <StairStudio />
           )}
         </main>
       </div>
