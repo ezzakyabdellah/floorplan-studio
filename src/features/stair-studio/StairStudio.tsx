@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import type { LengthUnit } from "../../domain/stairs/types";
 import { useProjectStore } from "../../state/projectStore";
@@ -12,6 +12,11 @@ import { MetricsPanel } from "./MetricsPanel";
 import { ParamsForm } from "./ParamsForm";
 import { RampHelper } from "./RampHelper";
 
+// three.js is only needed once the 3D tab is opened.
+const StairViewport = lazy(() => import("./viewport/StairViewport").then((m) => ({ default: m.StairViewport })));
+
+type Tab = "calculator" | "model";
+
 /** Loads the open stair project into the stair store whenever a project is (re)loaded. */
 export function StairStudio() {
   const current = useProjectStore((s) => s.current);
@@ -23,6 +28,7 @@ export function StairStudio() {
   const update = useStairStore((s) => s.updateDesignParameters);
   const [error, setError] = useState<string | null>(null);
   const [showRevisions, setShowRevisions] = useState(false);
+  const [tab, setTab] = useState<Tab>("calculator");
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -90,6 +96,21 @@ export function StairStudio() {
         </div>
       </div>
 
+      <div role="tablist" aria-label="Studio sections" className="flex gap-1 border-b border-line">
+        {([["calculator", "Calculator"], ["model", "3D model"]] as const).map(([id, label]) => (
+          <button
+            key={id}
+            role="tab"
+            type="button"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={cn("border-b-2 px-3 py-2 text-xs font-medium", tab === id ? "border-accent text-accent" : "border-transparent text-slate-400 hover:text-slate-200")}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       {error ? (
         <p role="alert" className="flex items-start gap-1.5 rounded border border-rose-500/20 bg-rose-500/[0.07] px-2.5 py-1.5 text-[11px] text-rose-200">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -98,17 +119,26 @@ export function StairStudio() {
       ) : null}
       {saveError ? <p className="text-xs text-red-300">{saveError}</p> : null}
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(300px,0.8fr)]">
+      {tab === "model" ? (
         <div className="space-y-4">
-          <ParamsForm onError={setError} />
-          <MetricsPanel />
-          <RampHelper units={units} displayUnit={displayUnit} />
-        </div>
-        <div className="space-y-4">
-          <AuditPanel />
+          <Suspense fallback={<p className="text-sm text-slate-500">Loading 3D view…</p>}>
+            <StairViewport />
+          </Suspense>
           {showRevisions ? <RevisionDrawer /> : null}
         </div>
-      </div>
+      ) : (
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(300px,0.8fr)]">
+          <div className="space-y-4">
+            <ParamsForm onError={setError} />
+            <MetricsPanel />
+            <RampHelper units={units} displayUnit={displayUnit} />
+          </div>
+          <div className="space-y-4">
+            <AuditPanel />
+            {showRevisions ? <RevisionDrawer /> : null}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
