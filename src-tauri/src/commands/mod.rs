@@ -2,10 +2,11 @@ pub mod ai;
 
 use crate::db::{self, Db};
 use crate::error::{AppError, ErrorCode};
+use crate::models::inspection::{InspectionRecord, InspectionSave};
 use crate::models::project::{LegacyImportResult, Project, ProjectCreate, ProjectKind, ProjectSave, ProjectSummary, Revision};
 use crate::models::AppInfo;
 use crate::services::secrets::{self, KeyStore, KeyringStore, SecretsStatus};
-use crate::services::{projects, settings};
+use crate::services::{inspections, projects, settings};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use tauri::State;
@@ -133,4 +134,31 @@ pub fn revision_restore(db: State<'_, Db>, revision_id: String) -> Result<Projec
 pub fn legacy_import_stair_library(db: State<'_, Db>, raw: Value) -> Result<LegacyImportResult, AppError> {
     let mut conn = lock(&db)?;
     projects::legacy_import_stair_library(&mut conn, &raw)
+}
+
+// ---- Inspections ----
+
+/// `project_id = None` lists the unlinked (legacy) records.
+#[tauri::command]
+pub fn inspections_list(db: State<'_, Db>, project_id: Option<String>) -> Result<Vec<InspectionRecord>, AppError> {
+    let conn = lock(&db)?;
+    inspections::list(&conn, project_id.as_deref())
+}
+
+#[tauri::command]
+pub fn inspection_save(db: State<'_, Db>, input: InspectionSave) -> Result<InspectionRecord, AppError> {
+    let conn = lock(&db)?;
+    inspections::save(&conn, input)
+}
+
+#[tauri::command]
+pub fn inspection_delete(db: State<'_, Db>, id: String) -> Result<(), AppError> {
+    let conn = lock(&db)?;
+    inspections::delete(&conn, &id)
+}
+
+#[tauri::command]
+pub fn legacy_import_inspections(db: State<'_, Db>, raw: Value) -> Result<LegacyImportResult, AppError> {
+    let mut conn = lock(&db)?;
+    inspections::legacy_import(&mut conn, &raw)
 }

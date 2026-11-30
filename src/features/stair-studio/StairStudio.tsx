@@ -7,6 +7,7 @@ import { Button } from "../../shared/ui/Button";
 import { Panel } from "../../shared/ui/Panel";
 import { cn } from "../../shared/ui/cn";
 import { RevisionDrawer } from "../home/RevisionDrawer";
+import { InspectionTab } from "../inspection/InspectionTab";
 import { MaterialsTab } from "../production/MaterialsTab";
 import { WorkshopDrawings } from "../production/WorkshopDrawings";
 import { AuditPanel } from "./AuditPanel";
@@ -18,7 +19,7 @@ import { RampHelper } from "./RampHelper";
 // three.js is only needed once the 3D tab is opened.
 const StairViewport = lazy(() => import("./viewport/StairViewport").then((m) => ({ default: m.StairViewport })));
 
-type Tab = "calculator" | "model" | "materials" | "drawings";
+type Tab = "calculator" | "model" | "materials" | "drawings" | "inspection";
 
 /** Loads the open stair project into the stair store whenever a project is (re)loaded. */
 export function StairStudio() {
@@ -100,7 +101,7 @@ export function StairStudio() {
       </div>
 
       <div role="tablist" aria-label="Studio sections" className="flex gap-1 border-b border-line">
-        {([["calculator", "Calculator"], ["model", "3D model"], ["materials", "Materials & cuts"], ["drawings", "Shop drawings"]] as const).map(([id, label]) => (
+        {([["calculator", "Calculator"], ["model", "3D model"], ["materials", "Materials & cuts"], ["drawings", "Shop drawings"], ["inspection", "Safety inspection"]] as const).map(([id, label]) => (
           <button
             key={id}
             role="tab"
@@ -122,7 +123,12 @@ export function StairStudio() {
       ) : null}
       {saveError ? <p className="text-xs text-red-300">{saveError}</p> : null}
 
-      {tab === "drawings" ? (
+      {tab === "inspection" ? (
+        <div className="space-y-4">
+          <InspectionTab />
+          {showRevisions ? <RevisionDrawer /> : null}
+        </div>
+      ) : tab === "drawings" ? (
         <div className="space-y-4">
           <WorkshopDrawings />
           {showRevisions ? <RevisionDrawer /> : null}

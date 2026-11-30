@@ -1,4 +1,5 @@
 import { AppError } from "../../domain/shared/errors";
+import { cascadeFakeInspections } from "./fakeInspections";
 
 type Args = Record<string, unknown> | undefined;
 type Rec = { id: string; kind: string; name: string; doc: unknown; createdAt: string; updatedAt: string };
@@ -12,6 +13,8 @@ let ids = 0;
 const tick = () => `2024-01-01T00:00:${String(++clock).padStart(6, "0")}Z`;
 const nextId = () => `fake-${++ids}`;
 const clone = <T>(v: T): T => structuredClone(v);
+
+export const fakeProjectExists = (id: string): boolean => projects.has(id);
 
 export function resetFakeProjects(): void {
   projects = new Map();
@@ -86,6 +89,7 @@ export const projectHandlers: Record<string, (args: Args) => unknown> = {
   project_delete: (a) => {
     need(a?.id);
     projects.delete(String(a?.id));
+    cascadeFakeInspections(String(a?.id));
     revisions = revisions.filter((r) => r.projectId !== a?.id);
     return null;
   },

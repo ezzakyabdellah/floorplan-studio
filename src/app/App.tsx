@@ -8,6 +8,7 @@ import { FloorPlanEditor } from "../features/floorplan-editor/FloorPlanEditor";
 import { HomeScreen } from "../features/home/HomeScreen";
 import { StairStudio } from "../features/stair-studio/StairStudio";
 import { importLegacyAiLog } from "../services/ai/aiAdminService";
+import { importLegacyInspections } from "../services/inspectionService";
 import { importLegacyStairLibrary } from "../services/projectService";
 import { useProjectStore } from "../state/projectStore";
 import { useSettingsStore } from "../state/settingsStore";
@@ -37,6 +38,7 @@ export function App() {
         if (message) return;
         void loadSettings();
         await importLegacyStairLibrary();
+        await importLegacyInspections();
         await importLegacyAiLog();
         await refreshProjects();
       })

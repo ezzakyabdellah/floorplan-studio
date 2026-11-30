@@ -1,3 +1,4 @@
+pub mod inspection;
 pub mod project;
 
 use serde::Serialize;
