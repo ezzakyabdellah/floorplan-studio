@@ -156,6 +156,20 @@ describe("generateJson", () => {
   });
 });
 
+describe("generateJson recover", () => {
+  const schema = z.object({ rows: z.array(z.number()) });
+  it("uses recover() when the output is not valid JSON", async () => {
+    setFakeAiBehavior(() => reply('{"rows":[1,2,3'));
+    const r = await generateJson("x", schema, {}, { recover: () => ({ rows: [1, 2] }) });
+    expect(r.ok && r.value.value.rows).toEqual([1, 2]);
+  });
+  it("still fails when recover() finds nothing", async () => {
+    setFakeAiBehavior(() => reply("garbage"));
+    const r = await generateJson("x", schema, {}, { recover: () => undefined, maxAttempts: 1 });
+    expect(!r.ok && r.error.code).toBe("UPSTREAM_ERROR");
+  });
+});
+
 describe("extractJson", () => {
   it("handles plain, fenced, and prefixed JSON; throws otherwise", () => {
     expect(extractJson('{"a":1}')).toEqual({ a: 1 });

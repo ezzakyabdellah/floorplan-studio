@@ -12,6 +12,13 @@ const defaultBehavior: FakeAiBehavior = (_req, emit) => {
 };
 
 let behavior: FakeAiBehavior = defaultBehavior;
+const OFFLINE_STATUS = { provider: "ollama", online: false, models: ["llama3.2"], baseUrl: "http://127.0.0.1:11434", error: "Not available in browser preview" };
+let status: Record<string, unknown> = OFFLINE_STATUS;
+
+/** Lets tests choose what `ai_status` reports (null restores the offline default). */
+export function setFakeAiStatus(next: Record<string, unknown> | null): void {
+  status = next ?? OFFLINE_STATUS;
+}
 const inflight = new Map<string, AbortController>();
 let logEntries: unknown[] = [];
 
@@ -21,6 +28,7 @@ export function setFakeAiBehavior(next: FakeAiBehavior | null): void {
 
 export function resetFakeAi(): void {
   behavior = defaultBehavior;
+  status = OFFLINE_STATUS;
   inflight.clear();
   logEntries = [];
 }
@@ -56,7 +64,7 @@ export const aiHandlers: Record<string, (args: Args) => unknown> = {
     c?.abort();
     return Boolean(c);
   },
-  ai_status: () => ({ provider: "ollama", online: false, models: ["llama3.2"], baseUrl: "http://127.0.0.1:11434", error: "Not available in browser preview" }),
+  ai_status: () => status,
   ai_log_list: () => logEntries,
   ai_log_export: () => null,
   ai_log_import_legacy: () => 0,

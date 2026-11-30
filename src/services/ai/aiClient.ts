@@ -31,6 +31,8 @@ export type GenerateOptions = {
   timeoutMs?: number;
   /** Parse/validate attempts per batch for `generateJson` (default 2). */
   maxAttempts?: number;
+  /** `generateJson` only: salvage a value from output that is not valid JSON (for example, truncated rows). */
+  recover?: (text: string) => unknown | undefined;
 };
 
 type Wire = Parameters<typeof ipc.aiGenerate>[0];
@@ -143,7 +145,14 @@ export async function generateJson<T>(
       const response = await send(prompt, opts, jsonSchema);
       if (!response.ok) return response; // transport/provider errors are not retried here
       try {
-        const parsed = schema.safeParse(extractJson(response.value.text));
+        let json: unknown;
+        try {
+          json = extractJson(response.value.text);
+        } catch (e) {
+          json = opts.recover?.(response.value.text);
+          if (json === undefined) throw e;
+        }
+        const parsed = schema.safeParse(json);
         if (parsed.success) return ok({ value: parsed.data, result: response.value });
         lastError = parsed.error.issues[0]?.message ?? FORMAT_ERROR;
       } catch {
