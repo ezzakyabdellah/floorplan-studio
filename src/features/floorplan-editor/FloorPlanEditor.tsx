@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { useFloorPlanStore } from "../../state/floorPlanStore";
 import { useProjectStore } from "../../state/projectStore";
 import { Panel } from "../../shared/ui/Panel";
+import { CompliancePanel } from "../compliance/CompliancePanel";
 import { RevisionDrawer } from "../home/RevisionDrawer";
 import { Canvas2D } from "./canvas/Canvas2D";
 import { FileMenu } from "./FileMenu";
@@ -19,6 +20,7 @@ export function FloorPlanEditor() {
   const load = useFloorPlanStore((s) => s.load);
   const projectId = useFloorPlanStore((s) => s.projectId);
   const activeView = useFloorPlanStore((s) => s.activeView);
+  const panel = useFloorPlanStore((s) => s.panel);
   const [showRevisions, setShowRevisions] = useState(false);
 
   useEffect(() => {
@@ -48,6 +50,7 @@ export function FloorPlanEditor() {
           )}
         </div>
         {showRevisions ? <RevisionDrawer /> : null}
+        {panel === "compliance" ? <CompliancePanel /> : null}
         <Inspector />
       </div>
     </div>

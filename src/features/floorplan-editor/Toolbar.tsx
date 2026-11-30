@@ -1,4 +1,4 @@
-import { DoorOpen, MousePointer2, Redo2, Ruler, Square, Undo2 } from "lucide-react";
+import { DoorOpen, MousePointer2, Redo2, Ruler, ShieldCheck, Square, Undo2 } from "lucide-react";
 import type { ComponentType } from "react";
 import { FLOOR_PLAN_UNIT_OPTIONS } from "../../domain/floorplan/units";
 import type { ActiveTool } from "../../domain/floorplan/types";
@@ -16,7 +16,7 @@ const TOOLS: Array<{ tool: ActiveTool; label: string; Icon: ComponentType<{ clas
 const button = "flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition disabled:opacity-40";
 
 export function Toolbar() {
-  const { activeTool, activeView, setActiveTool, setActiveView, undo, redo, past, future, setUnit } = useFloorPlanStore();
+  const { activeTool, activeView, setActiveTool, setActiveView, undo, redo, past, future, setUnit, panel, togglePanel } = useFloorPlanStore();
   const unit = useSettingsStore((s) => s.settings["floorplan.displayUnit"]);
 
   return (
@@ -58,6 +58,16 @@ export function Toolbar() {
           </button>
         ))}
       </div>
+
+      <button
+        type="button"
+        aria-pressed={panel === "compliance"}
+        onClick={() => togglePanel("compliance")}
+        className={cn(button, panel === "compliance" ? "border-accent bg-accent/10 text-accent" : "border-line text-slate-300")}
+      >
+        <ShieldCheck className="h-3.5 w-3.5" />
+        Compliance
+      </button>
 
       <label className="ml-auto flex items-center gap-2 text-xs text-slate-400">
         Units

@@ -6,13 +6,6 @@ import { ModelErrorBoundary } from "./FurnitureModel";
 import { ProceduralFurniture } from "./ProceduralFurniture";
 import { FURNITURE_KINDS } from "../../domain/floorplan/types";
 
-vi.mock("@react-three/drei", () => ({
-  Edges: () => null, // visual-only outline
-  useGLTF: () => {
-    throw new Error("glTF loading needs WebGL/network");
-  },
-}));
-
 /** Renders into three's scene graph without WebGL, so it proves the components build valid scenes. */
 describe("3D smoke tests", () => {
   it("extrudes every default wall with its door cut-out", async () => {
