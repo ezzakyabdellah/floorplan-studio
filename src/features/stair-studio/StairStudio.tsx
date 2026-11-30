@@ -7,6 +7,7 @@ import { Button } from "../../shared/ui/Button";
 import { Panel } from "../../shared/ui/Panel";
 import { cn } from "../../shared/ui/cn";
 import { RevisionDrawer } from "../home/RevisionDrawer";
+import { AuditPanel } from "./AuditPanel";
 import { MetricsPanel } from "./MetricsPanel";
 import { ParamsForm } from "./ParamsForm";
 import { RampHelper } from "./RampHelper";
@@ -97,13 +98,16 @@ export function StairStudio() {
       ) : null}
       {saveError ? <p className="text-xs text-red-300">{saveError}</p> : null}
 
-      <div className={cn("grid gap-4", showRevisions && "xl:grid-cols-[minmax(0,1fr)_24rem]")}>
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(300px,0.8fr)]">
         <div className="space-y-4">
           <ParamsForm onError={setError} />
           <MetricsPanel />
           <RampHelper units={units} displayUnit={displayUnit} />
         </div>
-        {showRevisions ? <RevisionDrawer /> : null}
+        <div className="space-y-4">
+          <AuditPanel />
+          {showRevisions ? <RevisionDrawer /> : null}
+        </div>
       </div>
     </div>
   );

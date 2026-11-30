@@ -1,8 +1,9 @@
 import { create } from "zustand";
 import { AppError } from "../domain/shared/errors";
 import { err, ok, type Result } from "../domain/shared/result";
+import { runBuildingCodeAudit } from "../domain/stairs/audit";
 import { applyParametersPatch, createDefaultProjectState, loadProjectState, toStairDoc } from "../domain/stairs/normalize";
-import type { EngineeringUnits, LengthUnit, ProjectParametersPatch, ProjectState } from "../domain/stairs/types";
+import type { AuditReport, EngineeringUnits, LengthUnit, ProjectParametersPatch, ProjectState } from "../domain/stairs/types";
 import { useProjectStore } from "./projectStore";
 
 type StairState = {
@@ -15,6 +16,8 @@ type StairState = {
   updateDesignParameters: (patch: ProjectParametersPatch) => Result<ProjectState>;
   setUnits: (units: EngineeringUnits) => Result<ProjectState>;
   setDisplayUnit: (displayUnit: LengthUnit) => Result<ProjectState>;
+  /** Deterministic code audit of the current design. */
+  auditBuildingCode: () => AuditReport;
   reset: () => void;
 };
 
@@ -56,6 +59,8 @@ export const useStairStore = create<StairState>((set, get) => {
 
     setUnits: (units) => get().updateDesignParameters({ units }),
     setDisplayUnit: (displayUnit) => get().updateDesignParameters({ displayUnit }),
+
+    auditBuildingCode: () => runBuildingCodeAudit(get().design),
 
     reset: () => commit(createDefaultProjectState(), { revision: get().revision + 1 }),
   };

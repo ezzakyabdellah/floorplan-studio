@@ -1,3 +1,4 @@
+import { runBuildingCodeAudit } from "./audit";
 import { calculateProjectMetrics } from "./metrics";
 import { defaultLadderParameters } from "./ladderGeometry";
 import { defaultStairParameters } from "./stairGeometry";
@@ -14,18 +15,6 @@ import type {
 
 /** The persisted document: every design input, never the derived metrics. */
 export type StairDoc = Omit<ProjectState, "calculatedMetrics">;
-
-/**
- * Hook for the building-code audit (a separate plan). Until one is registered, `codeCompliant` is false.
- * The audit sees the project with provisional metrics, exactly as the legacy store did.
- */
-export type CodeAudit = (project: ProjectState) => { failCount: number; warningCount: number };
-
-let codeAudit: CodeAudit | null = null;
-
-export function registerCodeAudit(audit: CodeAudit | null): void {
-  codeAudit = audit;
-}
 
 const STAIR_LENGTH_FIELDS = [
   "totalRise",
@@ -95,12 +84,11 @@ export function normalizeLadderPatch(current: LadderParameters, patch: Partial<L
   return next;
 }
 
-/** Attaches freshly derived metrics. Stored metrics are never trusted. */
+/** Attaches freshly derived metrics. `codeCompliant` is the building-code audit's verdict (no failures, no warnings). */
 export function withMetrics(project: StairDoc): ProjectState {
+  const report = runBuildingCodeAudit(project);
   const provisional: ProjectState = { ...project, calculatedMetrics: {} as CalculatedMetrics };
-  const report = codeAudit?.(provisional);
-  const compliant = report ? report.failCount === 0 && report.warningCount === 0 : false;
-  return { ...provisional, calculatedMetrics: calculateProjectMetrics(provisional, compliant) };
+  return { ...provisional, calculatedMetrics: calculateProjectMetrics(provisional, report.failCount === 0 && report.warningCount === 0) };
 }
 
 export function createDefaultProjectState(units: EngineeringUnits = "imperial", displayUnit?: LengthUnit): ProjectState {

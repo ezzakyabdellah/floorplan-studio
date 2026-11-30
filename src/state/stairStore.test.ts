@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { resetFakes } from "../infra/ipc/fake";
 import { openProject } from "../services/projectService";
-import { createDefaultProjectState, registerCodeAudit } from "../domain/stairs/normalize";
+import { createDefaultProjectState } from "../domain/stairs/normalize";
 import { parseStairDoc } from "../domain/stairs/stairDoc";
 import { useProjectStore } from "./projectStore";
 import { useStairStore } from "./stairStore";
@@ -15,7 +15,6 @@ beforeEach(async () => {
   useStairStore.setState({ projectId: null });
   store().reset();
 });
-afterEach(() => registerCodeAudit(null));
 
 describe("unified project state", () => {
   it("recalculates metrics when design parameters change", () => {
@@ -158,22 +157,34 @@ describe("normalizer rules", () => {
   });
 });
 
-describe("code-audit hook", () => {
-  it("codeCompliant is false until an audit is registered, then follows its verdict", () => {
-    expect(design().calculatedMetrics.codeCompliant).toBe(false);
-    registerCodeAudit(() => ({ failCount: 0, warningCount: 0 }));
-    store().updateDesignParameters({ stairParams: { width: 40 } });
+describe("code compliance", () => {
+  it("is true for the default design and follows the audit's verdict (no failures, no warnings)", () => {
     expect(design().calculatedMetrics.codeCompliant).toBe(true);
-    registerCodeAudit(() => ({ failCount: 0, warningCount: 2 }));
-    store().updateDesignParameters({ stairParams: { width: 41 } });
+    expect(store().auditBuildingCode().allPassing).toBe(true);
+
+    // A warning (headroom not measured) is enough to clear the flag.
+    store().updateDesignParameters({ stairParams: { headroomClearance: null } });
+    expect(store().auditBuildingCode().warningCount).toBe(1);
+    expect(design().calculatedMetrics.codeCompliant).toBe(false);
+
+    store().updateDesignParameters({ stairParams: { headroomClearance: 80 } });
+    expect(design().calculatedMetrics.codeCompliant).toBe(true);
+
+    // A failure (tread under 10 in) clears it too.
+    store().updateDesignParameters({ stairParams: { totalRun: 100 } });
+    expect(store().auditBuildingCode().failCount).toBe(1);
     expect(design().calculatedMetrics.codeCompliant).toBe(false);
   });
 
-  it("the audit sees the project with provisional (empty) metrics, as in the legacy store", () => {
-    let seen: unknown;
-    registerCodeAudit((project) => ((seen = project.calculatedMetrics), { failCount: 1, warningCount: 0 }));
-    createDefaultProjectState();
-    expect(seen).toEqual({});
+  it("is recomputed on load, never trusted from the stored document", () => {
+    const saved = { ...createDefaultProjectState(), calculatedMetrics: { ...createDefaultProjectState().calculatedMetrics, codeCompliant: false } };
+    store().load(null, { ...saved, stairParams: { ...saved.stairParams, totalRun: 132 } });
+    expect(design().calculatedMetrics.codeCompliant).toBe(true);
+  });
+
+  it("flips with the project type: ladders are audited separately", () => {
+    store().updateDesignParameters({ projectType: "ladder" });
+    expect(store().auditBuildingCode().findings.map((f) => f.id)).toEqual(["ladder-setback", "ladder-roof-extension", "ladder-overlap"]);
   });
 });
 
