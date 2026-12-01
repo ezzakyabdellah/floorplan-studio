@@ -29,7 +29,7 @@ export function buildArchlangPrompt(brief: string): string {
     "- Write rooms first (a corridor is a room), then `walls from rooms exterior 200 partition 100`; walls are derived.",
     "- Place the first room `at (0,0)`; place every other room with ONLY `right-of <room>` or `below <room>`, plus `size WxH`. Never use `above` or `left-of`: they push rooms onto earlier ones and rooms must never overlap.",
     "- Build the plan in ROWS. Row 1: rooms side by side with `right-of` the previous room. Each next row starts `below` the first room of the row above and continues with `right-of`. Make every row the same total width and rooms in a row the same height, so edges line up and nothing overlaps.",
-    "- Clause order for a room is fixed: `room id=NAME right-of OTHER align top size WxH uses TYPE`. `align top` (or `bottom`, `left`, `right`) comes BEFORE `size`, never after; `uses` comes last.",
+    "- Clause order for a room is fixed: `room id=NAME right-of OTHER align top size WxH uses TYPE`. `align top` (or `bottom`, `left`, `right`) comes BEFORE `size`, never after; `uses` comes last. After `right-of`/`left-of` use `align top|middle|bottom`; after `below`/`above` use `align left|center|right`.",
     "- Write plain ASCII only and no comments (no //, ~ or m² characters).",
     "- A door `between A and B` needs A and B to touch along an edge in your layout: only add doors between rooms that are neighbours.",
     "- Give every room `id=` and `uses` (living, kitchen, dining, bedroom, bath, wc, hall, circulation, storage, utility, office, entry).",
@@ -71,7 +71,7 @@ export function digestIssues(issues: PromptIssue[]): { issues: PromptIssue[]; no
   return adjacency ? { issues, note: adjacency.trim() } : { issues };
 }
 
-export function buildArchlangCorrection(brief: string, source: string, allIssues: PromptIssue[], kind: "errors" | "warnings"): string {
+export function buildArchlangCorrection(brief: string, source: string, allIssues: PromptIssue[], kind: "errors" | "warnings", layoutReport?: string): string {
   const { issues, note } = digestIssues(allIssues);
   const lines = issues.slice(0, 8).map((i) => `- ${i.line ? `line ${i.line}: ` : ""}${i.code ? `[${i.code}] ` : ""}${i.message}${i.fix ? ` Fix: ${i.fix}` : ""}`);
   return [
@@ -86,6 +86,7 @@ export function buildArchlangCorrection(brief: string, source: string, allIssues
     `Compiler ${kind}:`,
     ...lines,
     ...(note ? [note] : []),
+    ...(layoutReport ? ["", "Layout computed from your source:", layoutReport] : []),
   ].join("\n");
 }
 

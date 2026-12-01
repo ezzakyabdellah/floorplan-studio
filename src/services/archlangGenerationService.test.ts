@@ -19,7 +19,8 @@ function script(replies: string[], seen: AiGenerateRequest[] = []) {
   return seen;
 }
 
-const BROKEN = ARCHLANG_EXAMPLE.replace("window on living.left width 1500", "window on living.left width 99999");
+// A window that cannot fit is dropped locally; an unknown statement is the model's to fix.
+const BROKEN = ARCHLANG_EXAMPLE.replace("  grid 100", "  grid 100\n  colour blue");
 // Hall has no path to the rest: remove the open wall between living and hall.
 const UNREACHABLE = ARCHLANG_EXAMPLE.replace(" open between living and hall", "");
 
@@ -104,6 +105,48 @@ describe("generateFloorPlanFromArchlang", () => {
     expect(!result.ok && result.error.code).toBe("IO");
     expect(!result.ok && result.error.message).toContain("could not run");
     expect(seen).toHaveLength(1);
+  });
+});
+
+describe("local healing before the model is asked again", () => {
+  it("drops a door between rooms that do not touch, reports it, and needs only one model call", async () => {
+    // Living and bath do not share an edge in the example layout.
+    const withBadDoor = ARCHLANG_EXAMPLE.replace("  window on living.left", "  door between living and bath at center width 800 swing into bath\n  window on living.left");
+    const seen = script([reply(withBadDoor)]);
+    const result = await generateFloorPlanFromArchlang("a flat");
+    if (!result.ok) throw result.error;
+    expect(seen).toHaveLength(1);
+    expect(result.value.source).not.toContain("door between living and bath");
+    expect(result.value.warnings.some((w) => w.includes("Removed `door between living and bath"))).toBe(true);
+  });
+
+  it("applies the compiler's own fix for an align on the wrong axis", async () => {
+    const wrongAxis = ARCHLANG_EXAMPLE.replace("room id=bath below hall size", "room id=bath below hall align top size");
+    const seen = script([reply(wrongAxis)]);
+    const result = await generateFloorPlanFromArchlang("a flat");
+    if (!result.ok) throw result.error;
+    expect(seen).toHaveLength(1);
+    expect(result.value.source).toContain("below hall align left size");
+    expect(result.value.warnings.some((w) => w.startsWith("Applied compiler fix"))).toBe(true);
+  });
+
+  it("strips // comments the lexer would reject", async () => {
+    const commented = ARCHLANG_EXAMPLE.replace("  units mm", "  units mm // total ~70 m²");
+    const seen = script([reply(commented)]);
+    const result = await generateFloorPlanFromArchlang("a flat");
+    expect(result.ok).toBe(true);
+    expect(seen).toHaveLength(1);
+  });
+
+  it("sends overlapping rooms back with the computed layout, not just room names", async () => {
+    const overlapping = ARCHLANG_EXAMPLE.replace("  walls from rooms", "  room id=den at (1000,1000) size 2000x2000 uses office\n  walls from rooms");
+    const seen = script([reply(overlapping), reply(ARCHLANG_EXAMPLE)]);
+    const result = await generateFloorPlanFromArchlang("a flat");
+    if (!result.ok) throw result.error;
+    expect(seen).toHaveLength(2);
+    expect(seen[1].prompt).toContain("Layout computed from your source");
+    expect(seen[1].prompt).toContain("living and den overlap by 2000 x 2000 mm");
+    expect(seen[1].prompt).toContain("Rooms that touch");
   });
 });
 

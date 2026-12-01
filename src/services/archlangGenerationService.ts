@@ -1,5 +1,7 @@
 import { archlangToPlan } from "../domain/archlang/convert";
 import { emitArchlang } from "../domain/archlang/emit";
+import { dropFailingOpenings, fixRoomClauseOrder, stripSlashComments } from "../domain/archlang/heal";
+import { describeLayoutProblems, resolveLayout } from "../domain/archlang/layout";
 import { buildArchlangCorrection, buildArchlangPrompt, extractArchSource, type PromptIssue } from "../domain/archlang/prompts";
 import { runComplianceChecks } from "../domain/floorplan/compliance";
 import type { GeneratedFloorPlan } from "../domain/layout/generatedPlan";
@@ -8,7 +10,7 @@ import { validateBrief } from "../domain/layout/prompts";
 import { AppError } from "../domain/shared/errors";
 import { createId } from "../domain/shared/ids";
 import { err, ok, type Result } from "../domain/shared/result";
-import { compileArch, type ArchIssue } from "../infra/archlang/compiler";
+import { applyArchFixes, compileArch, type ArchIssue } from "../infra/archlang/compiler";
 import { generateText, type GenerateOptions } from "./ai/aiClient";
 import { generateFloorPlanFromPrompt, type GenerationOptions } from "./floorPlanGenerationService";
 
@@ -17,13 +19,43 @@ export type ArchlangGenerationOptions = Pick<GenerateOptions, "signal" | "onChun
 export type ArchlangGeneratedPlan = GeneratedFloorPlan & { source: string };
 
 const MAX_ATTEMPTS = 6;
+const MAX_HEAL_PASSES = 4;
 const DEFAULT_NUM_CONTEXT = 8192;
 const DEFAULT_TIMEOUT_MS = 300_000;
 
 /** Lint warnings that mean the layout is wrong (drive another correction round). The rest are advisory. */
-const STRUCTURAL = /UNREACHABLE|VIA_PRIVATE|OFF_WALL|OVERLAP|NIB|NEAR_CORNER|WET_ROOM_DOOR|NO_ENTRANCE/;
+const STRUCTURAL = /UNREACHABLE|VIA_PRIVATE|OFF_WALL|OVERLAP|NIB|NEAR_CORNER|WET_ROOM_DOOR|NO_ENTRANCE|NO_WINDOW/;
 
 const cancelled = () => new AppError("CANCELLED", "Floor plan generation was cancelled.");
+
+type Healed = { source: string; compiled: Awaited<ReturnType<typeof compileArch>>; notes: string[] };
+
+/**
+ * Compiles model-written source, fixing what can be fixed without the model: `//` comments, the compiler's own
+ * machine-applicable fixes (such as an `align` on the wrong axis), and openings that cannot stand where they were
+ * put (dropped and reported). Rooms that overlap or syntax errors are never touched; those go back to the model.
+ */
+async function compileHealed(extracted: string): Promise<Healed> {
+  const notes: string[] = [];
+  const ordered = fixRoomClauseOrder(stripSlashComments(extracted));
+  if (ordered.changed > 0) notes.push(`Reordered the clauses on ${ordered.changed} room line(s) to the order ArchLang requires.`);
+  let source = ordered.source;
+  let compiled = await compileArch(source);
+  for (let pass = 0; pass < MAX_HEAL_PASSES && !compiled.ok; pass += 1) {
+    const fixed = await applyArchFixes(source);
+    if (fixed.applied.length > 0 && fixed.source !== source) {
+      source = fixed.source;
+      notes.push(...fixed.applied.map((title) => `Applied compiler fix: ${title}.`));
+    } else {
+      const dropped = dropFailingOpenings(source, compiled.errors);
+      if (!dropped) break;
+      source = dropped.source;
+      notes.push(...dropped.notes);
+    }
+    compiled = await compileArch(source);
+  }
+  return { source, compiled, notes };
+}
 
 type Candidate = { source: string; plan: ArchlangGeneratedPlan; blocking: PromptIssue[] };
 
@@ -66,25 +98,27 @@ export async function generateFloorPlanFromArchlang(
       return err(response.error);
     }
 
-    const source = extractArchSource(response.value.text);
-    if (!source) {
+    const extracted = extractArchSource(response.value.text);
+    if (!extracted) {
       lastFailure = "The reply contained no `plan \"...\" { }` block.";
       prompt = buildArchlangCorrection(brief, response.value.text.slice(0, 2000), [{ message: lastFailure }], "errors");
       continue;
     }
 
-    let compiled: Awaited<ReturnType<typeof compileArch>>;
+    let healed: Healed;
     try {
-      compiled = await compileArch(source);
+      healed = await compileHealed(extracted);
     } catch (error) {
       // The compiler itself could not load or crashed: retrying the model cannot help, so say so plainly.
       console.error("[ArchLang compile]", error);
       return err(new AppError("IO", `The ArchLang compiler could not run: ${error instanceof Error ? error.message : String(error)}`));
     }
+    const { source, compiled, notes: healNotes } = healed;
+    if (healNotes.length > 0) options.onChunk?.(`[archlang: fixed ${healNotes.length} problem(s) locally]\n`);
     if (!compiled.ok) {
       lastFailure = compiled.errors[0]?.message ?? "The source did not compile.";
       options.onChunk?.(`[archlang: ${compiled.errors.length} compile error(s)]\n`);
-      prompt = buildArchlangCorrection(brief, source, compiled.errors, "errors");
+      prompt = buildArchlangCorrection(brief, source, compiled.errors, "errors", describeLayoutProblems(resolveLayout(source)) ?? undefined);
       continue;
     }
 
@@ -107,7 +141,7 @@ export async function generateFloorPlanFromArchlang(
       walls: converted.walls,
       openings: converted.openings,
       rooms: converted.rooms,
-      warnings: [...blocking.map((issue) => issue.message), ...advisory.map((warning) => warning.message), ...compliance],
+      warnings: [...healNotes, ...blocking.map((issue) => issue.message), ...advisory.map((warning) => warning.message), ...compliance],
       source,
     };
 
@@ -115,7 +149,7 @@ export async function generateFloorPlanFromArchlang(
     if (blocking.length === 0) break;
 
     options.onChunk?.(`[archlang: ${blocking.length} layout issue(s), asking for a fix]\n`);
-    prompt = buildArchlangCorrection(brief, source, blocking, "warnings");
+    prompt = buildArchlangCorrection(brief, source, blocking, "warnings", describeLayoutProblems(resolveLayout(source)) ?? undefined);
   }
 
   if (best) return ok(best.plan);
