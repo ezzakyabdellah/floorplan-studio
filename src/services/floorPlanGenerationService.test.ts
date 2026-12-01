@@ -25,7 +25,7 @@ const roomProgram = {
   entrance_room: "living",
   rooms: [
     { id: "living", type: "living_room", area_m2: 25, zone: "front" },
-    { id: "bed_1", type: "bedroom", area_m2: 25, zone: "front" },
+    { id: "bed_1", type: "study", area_m2: 25, zone: "front" },
     { id: "kitchen", type: "kitchen", area_m2: 25, zone: "front" },
   ],
 };
@@ -37,19 +37,14 @@ const linksResponse = {
   ],
 };
 
-const windowsResponse = {
-  windows: [
-    { room_id: "living", count: 2 },
-    { room_id: "bed_1", count: 1 },
-    { room_id: "kitchen", count: 1 },
-  ],
-};
+/** Windows are derived from room function and size (25 m² rooms get two). */
+const derivedWindows = [2, 2, 2];
 
 const semanticPlan = {
   ...roomProgram,
   rooms: roomProgram.rooms.map((room, index) => ({
     ...room,
-    windows: windowsResponse.windows[index].count,
+    windows: derivedWindows[index],
   })),
   links: linksResponse.links,
 };
@@ -83,8 +78,8 @@ function parseOrThrow(parse: (text: string) => Result<GeneratedFloorPlan>, text:
 }
 
 describe("iterative semantic AI floor-plan generation", () => {
-  it("runs three strict passes, validates each, and adapts the merged plan", async () => {
-    const requests = stubPasses([roomProgram, linksResponse, windowsResponse]);
+  it("runs two strict passes, derives windows, and adapts the merged plan", async () => {
+    const requests = stubPasses([roomProgram, linksResponse]);
     const plan = await generate(
       "25 m² living room and two connected rooms",
       { model: "qwen2.5" },
@@ -98,10 +93,11 @@ describe("iterative semantic AI floor-plan generation", () => {
       plan.walls.some((wall) => wall.id === opening.wallId),
     )).toBe(true);
     expect(plan.warnings).toEqual([]);
-    expect(requests).toHaveLength(3);
+    expect(requests).toHaveLength(2);
+    expect(plan.openings.filter((opening) => opening.type === "window").length).toBeGreaterThan(0);
 
     const bodies = requests;
-    expect(bodies[0].prompt).toContain("Pass 1/3");
+    expect(bodies[0].prompt).toContain("Pass 1/2");
     expect(Object.keys(schema(bodies[0]).properties)).toEqual([
       "grid_unit_m",
       "entrance_room",
@@ -114,13 +110,10 @@ describe("iterative semantic AI floor-plan generation", () => {
       "zone",
     ]);
 
-    expect(bodies[1].prompt).toContain("Pass 2/3");
+    expect(bodies[1].prompt).toContain("Pass 2/2");
     expect(bodies[1].prompt).toContain('"id":"living"');
     expect(Object.keys(schema(bodies[1]).properties)).toEqual(["links"]);
 
-    expect(bodies[2].prompt).toContain("Pass 3/3");
-    expect(bodies[2].prompt).toContain('"from":"living"');
-    expect(Object.keys(schema(bodies[2]).properties)).toEqual(["windows"]);
     expect(bodies.every((body) => body.temperature === 0.1)).toBe(true);
   });
 
@@ -143,7 +136,7 @@ describe("iterative semantic AI floor-plan generation", () => {
     );
   });
 
-  it("rejects a disconnected link graph before requesting windows", async () => {
+  it("rejects a disconnected link graph before solving", async () => {
     const requests = stubPasses([roomProgram, ...Array(5).fill({ links: [] })]);
 
     await expect(generate("A connected home")).rejects.toThrow(
@@ -176,42 +169,45 @@ describe("iterative semantic AI floor-plan generation", () => {
         { from: "bed_1", to: "living", connection: "door" },
       ],
     };
-    const requests = stubPasses([
-      roomProgram,
-      duplicateLinks,
-      windowsResponse,
-    ]);
+    const requests = stubPasses([roomProgram, duplicateLinks]);
 
     const plan = await generate("A connected home");
 
-    expect(requests).toHaveLength(3);
+    expect(requests).toHaveLength(2);
     expect(plan.openings.filter((opening) => opening.type === "door")).toHaveLength(
       linksResponse.links.length + 1,
     );
     expect(plan.warnings).toEqual([]);
   });
 
-  it("validates unique window assignments and non-negative integer counts", async () => {
-    const badWindows = {
-      windows: [
-        { room_id: "living", count: -1 },
-        { room_id: "bed_1", count: 1 },
-        { room_id: "kitchen", count: 1 },
+  it("rejects circulation that forces a walk through a bedroom, with a fixable error", async () => {
+    const program = {
+      grid_unit_m: 0.5,
+      entrance_room: "living",
+      rooms: [
+        { id: "living", type: "living_room", area_m2: 20, zone: "front" },
+        { id: "bed_a", type: "bedroom", area_m2: 12, zone: "private" },
+        { id: "bath", type: "bathroom", area_m2: 5, zone: "service" },
       ],
     };
-    const requests = stubPasses([
-      roomProgram,
-      linksResponse,
-      ...Array(5).fill(badWindows),
-    ]);
+    const chained = {
+      links: [
+        { from: "living", to: "bed_a", connection: "door" },
+        { from: "bed_a", to: "bath", connection: "door" },
+      ],
+    };
+    const requests = stubPasses([program, ...Array(5).fill(chained)]);
 
-    await expect(generate("A connected home")).rejects.toThrow(
-      "Stopped after 5 failed attempts for pass-3-windows",
-    );
-    expect(requests).toHaveLength(7);
-    expect(requests[3].prompt).toContain(
-      "count must be an integer from 0 to 12",
-    );
+    await expect(generate("A flat")).rejects.toThrow("Stopped after 5 failed attempts for pass-2-circulation");
+    expect(requests[2].prompt).toContain("through a bedroom");
+  });
+
+  it("gates the room program on counts and total area stated in the brief", async () => {
+    const requests = stubPasses([roomProgram, ...Array(4).fill(roomProgram)]);
+
+    await expect(generate("A 2 bedroom flat")).rejects.toThrow("Stopped after 5 failed attempts for pass-1-room-program");
+    expect(requests[1].prompt).toContain("does not match the brief");
+    expect(requests[1].prompt).toContain('exactly 2 room(s) with type "bedroom"');
   });
 
   it("asks whether to continue after five failures and resumes another retry batch", async () => {
@@ -220,7 +216,6 @@ describe("iterative semantic AI floor-plan generation", () => {
       roomProgram,
       ...Array(5).fill({ links: [] }),
       linksResponse,
-      windowsResponse,
     ]);
 
     const plan = await generate("A connected home", {
@@ -228,7 +223,7 @@ describe("iterative semantic AI floor-plan generation", () => {
     });
 
     expect(plan.rooms).toHaveLength(3);
-    expect(requests).toHaveLength(8);
+    expect(requests).toHaveLength(7);
     expect(continueRetry).toHaveBeenCalledWith(
       expect.objectContaining({
         stage: "pass-2-circulation",
@@ -252,14 +247,13 @@ describe("iterative semantic AI floor-plan generation", () => {
     const requests = stubPasses([
       tinyProgram,
       { links: [] },
-      { windows: [{ room_id: "tiny", count: 0 }] },
       repairPatch,
     ]);
 
     const plan = await generate("A tiny room");
 
-    expect(requests).toHaveLength(4);
-    expect(requests[3].prompt).toContain("area-drift");
+    expect(requests).toHaveLength(3);
+    expect(requests[2].prompt).toContain("area-drift");
     expect(plan.rooms[0].area_m2).toBe(1);
     expect(plan.warnings).toEqual([]);
   });
@@ -278,14 +272,13 @@ describe("iterative semantic AI floor-plan generation", () => {
     const requests = stubPasses([
       tinyProgram,
       { links: [] },
-      { windows: [{ room_id: "tiny", count: 0 }] },
       driftingPatch(0.2),
       driftingPatch(0.3),
     ]);
 
     const plan = await generate("A tiny room");
 
-    expect(requests).toHaveLength(5);
+    expect(requests).toHaveLength(4);
     expect(plan.warnings.some((warning) => warning.includes("differs from target area"))).toBe(
       true,
     );
@@ -305,13 +298,12 @@ describe("iterative semantic AI floor-plan generation", () => {
     const requests = stubPasses([
       tinyProgram,
       { links: [] },
-      { windows: [{ room_id: "tiny", count: 0 }] },
       noOpPatch,
     ]);
 
     const plan = await generate("A tiny room");
 
-    expect(requests).toHaveLength(4);
+    expect(requests).toHaveLength(3);
     expect(
       plan.warnings.some((warning) => warning.includes("returned no changes")),
     ).toBe(true);
@@ -329,22 +321,16 @@ describe("iterative semantic AI floor-plan generation", () => {
     const links = {
       links: [{ from: "living", to: "bed", connection: "door" }],
     };
-    const windows = {
-      windows: [
-        { room_id: "living", count: 0 },
-        { room_id: "bed", count: 0 },
-      ],
-    };
     const repairPatch = {
       room_updates: [{ id: "living", zone: null, area_m2: 3 }],
       link_updates: [],
       link_removals: [{ from: "living", to: "bed" }],
     };
-    const requests = stubPasses([program, links, windows, repairPatch]);
+    const requests = stubPasses([program, links, repairPatch]);
 
     const plan = await generate("A tiny living room with a bedroom");
 
-    expect(requests).toHaveLength(4);
+    expect(requests).toHaveLength(3);
     expect(plan.rooms.find((room) => room.id === "living")?.area_m2).toBe(3);
     expect(
       plan.warnings.some((warning) => warning.includes("kept the link between")),
@@ -398,21 +384,21 @@ describe("generation service rules", () => {
   });
 
   it("trims the brief and uses numContext 8192, a 300 s timeout, and per-pass token budgets", async () => {
-    const requests = stubPasses([roomProgram, linksResponse, windowsResponse]);
+    const requests = stubPasses([roomProgram, linksResponse]);
     await generate("  a three room home  ");
     expect(requests[0].prompt).toContain("User request: a three room home");
-    expect(requests.map((r) => r.operation)).toEqual(["floorplan-pass-1-room-program", "floorplan-pass-2-circulation", "floorplan-pass-3-windows"]);
-    expect(requests.map((r) => r.numPredict)).toEqual([2048, 1536, 1024]);
-    expect(requests.map((r) => r.maxOutputTokens)).toEqual([2048, 1536, 1024]);
+    expect(requests.map((r) => r.operation)).toEqual(["floorplan-pass-1-room-program", "floorplan-pass-2-circulation"]);
+    expect(requests.map((r) => r.numPredict)).toEqual([2048, 1536]);
+    expect(requests.map((r) => r.maxOutputTokens)).toEqual([2048, 1536]);
     expect(requests.every((r) => r.numContext === 8192 && r.timeoutMs === 300_000)).toBe(true);
   });
 
   it("streams progress markers in order", async () => {
-    stubPasses([roomProgram, linksResponse, windowsResponse]);
+    stubPasses([roomProgram, linksResponse]);
     const chunks: string[] = [];
     await generate("a home", { onChunk: (c) => chunks.push(c) });
     const text = chunks.join("");
-    const order = ["pass-1-room-program: attempt 1/5", "Room program validated.", "pass-2-circulation: attempt 1/5", "Connected room graph validated.", "pass-3-windows: attempt 1/5", "Window assignments validated."];
+    const order = ["pass-1-room-program: attempt 1/5", "Room program validated.", "pass-2-circulation: attempt 1/5", "Connected room graph validated."];
     let at = -1;
     for (const marker of order) {
       const next = text.indexOf(marker);
@@ -423,7 +409,7 @@ describe("generation service rules", () => {
 
   it("treats a provider error as a failed attempt and succeeds on a later one", async () => {
     let calls = 0;
-    const outputs: unknown[] = [roomProgram, linksResponse, windowsResponse];
+    const outputs: unknown[] = [roomProgram, linksResponse];
     setFakeAiBehavior(() => {
       calls += 1;
       if (calls === 1) throw new AppError("UPSTREAM_UNAVAILABLE", "Ollama is restarting");
@@ -431,7 +417,7 @@ describe("generation service rules", () => {
     });
     const plan = await generate("a home");
     expect(plan.rooms).toHaveLength(3);
-    expect(calls).toBe(4);
+    expect(calls).toBe(3);
   });
 
   it("fails the pass (and says why) when the user declines another retry batch", async () => {

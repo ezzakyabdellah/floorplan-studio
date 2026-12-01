@@ -1,6 +1,10 @@
 import { AppError } from "../domain/shared/errors";
 import { err, ok, type Result } from "../domain/shared/result";
 import { critiqueFloorPlanLayout } from "../domain/layout/critique";
+import { deterministicCorrection } from "../domain/layout/corrector";
+import { checkIntent, extractIntent, gateMessage, type BriefIntent } from "../domain/layout/intent";
+import { assertCirculationRules, defaultWindowCounts } from "../domain/layout/rules";
+import { runComplianceChecks } from "../domain/floorplan/compliance";
 import {
   logDiagnostics,
   makeGeneratedPlan,
@@ -15,7 +19,6 @@ import {
   buildLinksPrompt,
   buildRepairPrompt,
   buildRoomProgramPrompt,
-  buildWindowsPrompt,
   validateBrief,
 } from "../domain/layout/prompts";
 import { applyRepairPatch, patchChangesPlan, validateRepairPatch } from "../domain/layout/repair";
@@ -23,13 +26,11 @@ import {
   LINKS_SCHEMA,
   REPAIR_PATCH_SCHEMA,
   ROOM_PROGRAM_SCHEMA,
-  WINDOWS_SCHEMA,
   assembleSemanticPlan,
   normalizeCollapsedZones,
   parseJson,
   validateLinks,
   validateRoomProgram,
-  validateWindowAssignments,
 } from "../domain/layout/semanticPlan.schema";
 import { solveFloorPlanLayout, type SemanticFloorPlan } from "../domain/layout/solver";
 import { generateJsonText, type GenerateOptions } from "./ai/aiClient";
@@ -107,11 +108,20 @@ async function generateStructuredPass<T>(
 }
 
 /** Solves, critiques, and (at most twice) asks the model for a minimal patch to fix geometry issues. */
-async function solveWithBoundedRepair(initialPlan: SemanticFloorPlan, options: GenerationOptions): Promise<GeneratedFloorPlan> {
+async function solveWithBoundedRepair(initialPlan: SemanticFloorPlan, options: GenerationOptions, intent: BriefIntent = {}): Promise<GeneratedFloorPlan> {
   let plan = initialPlan;
   let solved = solveFloorPlanLayout(plan);
   let diagnostics = critiqueFloorPlanLayout(plan, solved);
   const repairWarnings: string[] = [];
+
+  // Cheap, local, no model round trip: try zone changes that reduce the critique findings first.
+  if (diagnostics.length > 0) {
+    const corrected = deterministicCorrection(plan, solved, diagnostics);
+    if (corrected) {
+      options.onChunk?.(`\n[Local layout correction: ${corrected.changes.join("; ")}]\n`);
+      ({ plan, solved, diagnostics } = corrected);
+    }
+  }
 
   for (let retry = 1; diagnostics.length > 0 && retry <= MAX_REPAIRS; retry += 1) {
     logDiagnostics(diagnostics);
@@ -141,36 +151,53 @@ async function solveWithBoundedRepair(initialPlan: SemanticFloorPlan, options: G
   }
 
   logDiagnostics(diagnostics);
-  return makeGeneratedPlan(solved, [...diagnostics.map((d) => d.message), ...repairWarnings]);
+
+  // The same deterministic checks the editor shows, run on the generated walls, plus the brief's intent.
+  const compliance = runComplianceChecks(solved.walls, solved.openings)
+    .checks.filter((check) => check.status !== "pass")
+    .map((check) => `[${check.code}] ${check.detail}${check.fix ? ` ${check.fix}` : ""}`);
+  const intentNotes = checkIntent(intent, { rooms: solved.rooms.map((room) => ({ type: room.type, area_m2: room.width_m * room.height_m })) }).map((finding) => finding.message);
+
+  return makeGeneratedPlan(solved, [...diagnostics.map((d) => d.message), ...repairWarnings, ...compliance, ...intentNotes]);
 }
 
 async function generatePlan(request: string, options: GenerationOptions): Promise<GeneratedFloorPlan> {
+  const intent = extractIntent(request);
   const program = normalizeCollapsedZones(
-    await generateStructuredPass(buildRoomProgramPrompt(request), ROOM_PROGRAM_SCHEMA, validateRoomProgram, options, "pass-1-room-program", PASS_TOKENS.program),
+    await generateStructuredPass(
+      buildRoomProgramPrompt(request),
+      ROOM_PROGRAM_SCHEMA,
+      (value) => {
+        const candidate = validateRoomProgram(value);
+        // Gate on what the brief actually asked for (room counts, total area) so a miss is corrected here.
+        const problem = gateMessage(checkIntent(intent, candidate));
+        if (problem) throw new Error(`room program does not match the brief. ${problem}`);
+        return candidate;
+      },
+      options,
+      "pass-1-room-program",
+      PASS_TOKENS.program,
+    ),
   );
   options.onChunk?.("\n[Room program validated.]\n");
 
   const links = await generateStructuredPass(
     buildLinksPrompt(request, program),
     LINKS_SCHEMA,
-    (value) => validateLinks(value, program),
+    (value) => {
+      const validated = validateLinks(value, program);
+      assertCirculationRules(program, validated);
+      return validated;
+    },
     options,
     "pass-2-circulation",
     PASS_TOKENS.links,
   );
   options.onChunk?.("\n[Connected room graph validated.]\n");
 
-  const rooms = await generateStructuredPass(
-    buildWindowsPrompt(request, program, links),
-    WINDOWS_SCHEMA,
-    (value) => validateWindowAssignments(value, program),
-    options,
-    "pass-3-windows",
-    PASS_TOKENS.windows,
-  );
-  options.onChunk?.("\n[Window assignments validated.]\n");
-
-  return solveWithBoundedRepair(assembleSemanticPlan(program, links, rooms), options);
+  // Windows follow from room function and size, so they are derived rather than asked of the model.
+  const rooms = defaultWindowCounts(program);
+  return solveWithBoundedRepair(assembleSemanticPlan(program, links, rooms), options, intent);
 }
 
 function toResult<T>(fn: () => T): Result<T> {
