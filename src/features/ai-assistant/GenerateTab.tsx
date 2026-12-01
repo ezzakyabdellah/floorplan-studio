@@ -3,12 +3,15 @@ import { AlertTriangle, ClipboardPaste, Loader2, Sparkles, Square } from "lucide
 import { describeAiError } from "../../domain/assistant/errorMessages";
 import type { GeneratedFloorPlan } from "../../domain/layout/generatedPlan";
 import type { RetryLimitDetails } from "../../services/ai/aiClient";
+import { generateFloorPlanFromArchlang } from "../../services/archlangGenerationService";
 import { BRIEF_MAX_LENGTH, generateFloorPlanFromPrompt, parsePastedPlan } from "../../services/floorPlanGenerationService";
 import { useFloorPlanStore } from "../../state/floorPlanStore";
 import { Button } from "../../shared/ui/Button";
 import { cn } from "../../shared/ui/cn";
 
 type Mode = "describe" | "paste";
+/** structured = JSON passes + layout solver; archlang = the model writes ArchLang and the compiler checks it. */
+type Engine = "structured" | "archlang";
 type Retry = { details: RetryLimitDetails; resolve: (keepTrying: boolean) => void };
 
 const MAX_LOG_LINES = 8;
@@ -17,6 +20,7 @@ const MAX_LOG_LINES = 8;
 export function GenerateTab() {
   const importPlan = useFloorPlanStore((s) => s.importPlan);
   const [mode, setMode] = useState<Mode>("describe");
+  const [engine, setEngine] = useState<Engine>("structured");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState<string[]>([]);
@@ -37,13 +41,16 @@ export function GenerateTab() {
     setError(null);
     setResult(null);
     setLog([]);
-    const response = await generateFloorPlanFromPrompt(text, {
-      signal: controller.current.signal,
-      onChunk: (chunk) =>
-        setLog((lines) => [...lines, ...chunk.split("\n").filter((l) => l.trim())].slice(-MAX_LOG_LINES)),
-      // After five failed attempts the user decides whether to keep going.
-      onRetryLimit: (details) => new Promise<boolean>((resolve) => setRetry({ details, resolve })),
-    });
+    const onChunk = (chunk: string) => setLog((lines) => [...lines, ...chunk.split("\n").filter((l) => l.trim())].slice(-MAX_LOG_LINES));
+    const response =
+      engine === "archlang"
+        ? await generateFloorPlanFromArchlang(text, { signal: controller.current.signal, onChunk })
+        : await generateFloorPlanFromPrompt(text, {
+            signal: controller.current.signal,
+            onChunk,
+            // After five failed attempts the user decides whether to keep going.
+            onRetryLimit: (details) => new Promise<boolean>((resolve) => setRetry({ details, resolve })),
+          });
     controller.current = null;
     setRetry(null);
     setBusy(false);
@@ -84,6 +91,24 @@ export function GenerateTab() {
           </button>
         ))}
       </div>
+
+      {mode === "describe" ? (
+        <div role="group" aria-label="Generation engine" className="grid grid-cols-2 gap-1 rounded-lg border border-line bg-black/25 p-0.5">
+          {(["structured", "archlang"] as const).map((e) => (
+            <button
+              key={e}
+              type="button"
+              aria-pressed={engine === e}
+              disabled={busy}
+              onClick={() => setEngine(e)}
+              title={e === "structured" ? "The model plans rooms and links; a solver draws the layout" : "The model writes ArchLang; its compiler checks and draws the plan"}
+              className={cn("rounded-md px-2 py-1 text-[11px] font-medium", engine === e ? "bg-accent/15 text-accent" : "text-slate-400 hover:text-slate-200")}
+            >
+              {e === "structured" ? "Room solver" : "ArchLang"}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       <label className="block space-y-1 text-[11px] text-slate-400">
         {mode === "describe" ? "Describe the rooms and dimensions you want" : "Semantic floor plan (JSON)"}
