@@ -158,7 +158,7 @@ async function solveWithBoundedRepair(initialPlan: SemanticFloorPlan, options: G
     .map((check) => `[${check.code}] ${check.detail}${check.fix ? ` ${check.fix}` : ""}`);
   const intentNotes = checkIntent(intent, { rooms: solved.rooms.map((room) => ({ type: room.type, area_m2: room.width_m * room.height_m })) }).map((finding) => finding.message);
 
-  return makeGeneratedPlan(solved, [...diagnostics.map((d) => d.message), ...repairWarnings, ...compliance, ...intentNotes]);
+  return makeGeneratedPlan(solved, [...diagnostics.map((d) => d.message), ...repairWarnings, ...compliance, ...intentNotes], plan);
 }
 
 async function generatePlan(request: string, options: GenerationOptions): Promise<GeneratedFloorPlan> {

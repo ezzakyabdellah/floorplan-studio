@@ -1,4 +1,5 @@
 import { archlangToPlan } from "../domain/archlang/convert";
+import { emitArchlang } from "../domain/archlang/emit";
 import { buildArchlangCorrection, buildArchlangPrompt, extractArchSource, type PromptIssue } from "../domain/archlang/prompts";
 import { runComplianceChecks } from "../domain/floorplan/compliance";
 import type { GeneratedFloorPlan } from "../domain/layout/generatedPlan";
@@ -9,6 +10,7 @@ import { createId } from "../domain/shared/ids";
 import { err, ok, type Result } from "../domain/shared/result";
 import { compileArch, type ArchIssue } from "../infra/archlang/compiler";
 import { generateText, type GenerateOptions } from "./ai/aiClient";
+import { generateFloorPlanFromPrompt, type GenerationOptions } from "./floorPlanGenerationService";
 
 export type ArchlangGenerationOptions = Pick<GenerateOptions, "signal" | "onChunk" | "model" | "numContext" | "timeoutMs">;
 
@@ -118,4 +120,46 @@ export async function generateFloorPlanFromArchlang(
 
   if (best) return ok(best.plan);
   return err(new AppError("VALIDATION", `Could not get compilable ArchLang after ${MAX_ATTEMPTS} attempts. ${lastFailure}`));
+}
+
+/** Fixture and furniture lint is noise for a plan that has no furniture yet. */
+const FURNITURE_NOISE = /FIXTURE|DEFINING|^W_WC|SEAT|FURN/;
+
+/**
+ * Hybrid engine: the validated room-program passes and layout solver decide the plan (no model arithmetic),
+ * the plan is written out as ArchLang source, and ArchLang's compiler independently checks it (openings on
+ * walls, reachability, door clearances) and derives the walls that are returned. If the source cannot be built
+ * or the compiler rejects it, the solver's own plan is returned with a warning saying why.
+ */
+export async function generateFloorPlanHybrid(request: string, options: GenerationOptions = {}): Promise<Result<ArchlangGeneratedPlan>> {
+  const base = await generateFloorPlanFromPrompt(request, options);
+  if (!base.ok) return base;
+  const plan = base.value;
+  const fallback = (why: string): Result<ArchlangGeneratedPlan> => ok({ ...plan, warnings: [`ArchLang drawing skipped: ${why}`, ...plan.warnings], source: "" });
+
+  if (!plan.semantic) return fallback("the solved plan carried no room links.");
+  const emitted = emitArchlang(plan.rooms, plan.semantic);
+  if (!emitted.ok) return fallback(emitted.reason);
+
+  options.onChunk?.("\n[Writing ArchLang source and compiling it]\n");
+  let compiled: Awaited<ReturnType<typeof compileArch>>;
+  try {
+    compiled = await compileArch(emitted.source);
+  } catch (error) {
+    console.error("[ArchLang compile]", error);
+    return fallback(`the compiler could not run (${error instanceof Error ? error.message : String(error)}).`);
+  }
+  if (!compiled.ok) return fallback(`the compiler rejected the generated source: ${compiled.errors[0]?.message ?? "unknown error"}`);
+
+  let nextId = 0;
+  const converted = archlangToPlan(compiled.compiled, () => `arch-${(nextId += 1)}-${createId().slice(0, 8)}`);
+  const lint = compiled.warnings.filter((warning) => !FURNITURE_NOISE.test(warning.code ?? "")).map((warning) => warning.message);
+
+  return ok({
+    ...plan,
+    walls: converted.walls,
+    openings: converted.openings,
+    warnings: [...plan.warnings, ...emitted.notes, ...lint],
+    source: emitted.source,
+  });
 }

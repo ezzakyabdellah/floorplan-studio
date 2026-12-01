@@ -4,7 +4,7 @@ import { ARCHLANG_EXAMPLE } from "../domain/archlang/prompts";
 import * as compiler from "../infra/archlang/compiler";
 import { resetFakes } from "../infra/ipc/fake";
 import { setFakeAiBehavior } from "../infra/ipc/fakeAi";
-import { generateFloorPlanFromArchlang } from "./archlangGenerationService";
+import { generateFloorPlanFromArchlang, generateFloorPlanHybrid } from "./archlangGenerationService";
 
 afterEach(() => vi.restoreAllMocks());
 beforeEach(() => resetFakes());
@@ -104,5 +104,76 @@ describe("generateFloorPlanFromArchlang", () => {
     expect(!result.ok && result.error.code).toBe("IO");
     expect(!result.ok && result.error.message).toContain("could not run");
     expect(seen).toHaveLength(1);
+  });
+});
+
+describe("generateFloorPlanHybrid", () => {
+  const program = {
+    grid_unit_m: 0.5,
+    entrance_room: "hall",
+    rooms: [
+      { id: "hall", type: "hallway", area_m2: 8, zone: "core" },
+      { id: "living", type: "living_room", area_m2: 25, zone: "front" },
+      { id: "kitchen", type: "kitchen", area_m2: 12, zone: "service" },
+      { id: "bed1", type: "bedroom", area_m2: 14, zone: "private" },
+      { id: "bath", type: "bathroom", area_m2: 6, zone: "service" },
+    ],
+  };
+  const links = {
+    links: [
+      { from: "hall", to: "living", connection: "open" },
+      { from: "living", to: "kitchen", connection: "open" },
+      { from: "hall", to: "bed1", connection: "door" },
+      { from: "hall", to: "bath", connection: "door" },
+    ],
+  };
+  const jsonScript = (outputs: unknown[], seen: AiGenerateRequest[] = []) => {
+    setFakeAiBehavior((request) => {
+      seen.push(request);
+      const next = outputs.shift();
+      return { text: next === undefined ? "" : JSON.stringify(next), provider: "ollama", model: "fake" };
+    });
+    return seen;
+  };
+
+  it("solves the layout with the two JSON passes, then draws it through the ArchLang compiler", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const seen = jsonScript([program, links]);
+    const result = await generateFloorPlanHybrid("a small flat");
+    if (!result.ok) throw result.error;
+    expect(seen).toHaveLength(2); // no model call writes ArchLang
+    expect(result.value.source).toContain('plan "Generated plan"');
+    expect(result.value.source).toContain("walls from rooms");
+    expect(result.value.walls.every((w) => w.id.startsWith("arch-"))).toBe(true);
+    expect(result.value.openings.some((o) => o.type === "window")).toBe(true);
+    expect(result.value.openings.some((o) => o.type === "door")).toBe(true);
+    expect(result.value.rooms.map((r) => r.id).sort()).toEqual(["bath", "bed1", "hall", "kitchen", "living"]);
+    expect(result.value.warnings.some((w) => w.includes("ArchLang drawing skipped"))).toBe(false);
+  });
+
+  it("falls back to the solver's own plan, with a reason, if the compiler rejects the source", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(compiler, "compileArch").mockResolvedValueOnce({ ok: false, errors: [{ message: "rooms overlap" }] });
+    jsonScript([program, links]);
+    const result = await generateFloorPlanHybrid("a small flat");
+    if (!result.ok) throw result.error;
+    expect(result.value.source).toBe("");
+    expect(result.value.warnings[0]).toContain("ArchLang drawing skipped: the compiler rejected the generated source: rooms overlap");
+    expect(result.value.walls.some((w) => !w.id.startsWith("arch-"))).toBe(true);
+  });
+
+  it("falls back, not fails, when the compiler cannot load", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(compiler, "compileArch").mockRejectedValueOnce(new Error("module missing"));
+    jsonScript([program, links]);
+    const result = await generateFloorPlanHybrid("a small flat");
+    if (!result.ok) throw result.error;
+    expect(result.value.warnings[0]).toContain("the compiler could not run (module missing)");
+  });
+
+  it("passes model and brief errors through unchanged", async () => {
+    const result = await generateFloorPlanHybrid("   ");
+    expect(!result.ok && result.error.message).toBe("Describe the rooms and dimensions you want first.");
   });
 });
