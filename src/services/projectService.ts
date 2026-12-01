@@ -3,6 +3,7 @@ import { createId } from "../domain/shared/ids";
 import { err, ok, type Result } from "../domain/shared/result";
 import type { FloorPlanDoc } from "../domain/floorplan/types";
 import { createDefaultScene } from "../domain/floorplan/defaultScene";
+import { parsePlanText, serializePlanText } from "../domain/floorplan/planText";
 import { parseSceneFile, sanitizeScene, serializeSceneFile } from "../domain/floorplan/sceneFile";
 import { createDefaultStairDoc, parseStairDoc, type StairDoc } from "../domain/stairs/stairDoc";
 import type { LegacyImportResult, Project, ProjectKind, ProjectSummary, Revision } from "../domain/projects/project.schema";
@@ -88,3 +89,16 @@ export const importLegacyStairLibrary = (): Promise<Result<LegacyImportResult>> 
     return ipc.legacyImportStairLibrary(raw);
   });
 
+
+const safeName = (name: string) => name.trim().replace(/[\\/:*?"<>|]+/g, "-") || "floorplan";
+
+/** Exports the diffable plan-text form. Returns the saved path, or null if cancelled. */
+export const exportPlanTextFile = (doc: FloorPlanDoc, name: string) =>
+  wrap(() => saveTextFile(serializePlanText({ ...doc, name }), `${safeName(name)}.plan`, "plan"));
+
+/** Reads a plan-text file into a document. Returns null if the dialog was cancelled. */
+export const readPlanTextFile = () =>
+  wrap(async () => {
+    const raw = await openTextFile("plan");
+    return raw === null ? null : parsePlanText(raw, createId);
+  });

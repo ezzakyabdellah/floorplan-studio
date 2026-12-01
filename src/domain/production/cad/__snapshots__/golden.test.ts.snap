@@ -1,0 +1,99 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`CAD export golden: default staircase > DXF is deterministic and unchanged 1`] = `
+{
+  "lines": 802,
+  "sha256": "36dc5acfdbf7511e",
+}
+`;
+
+exports[`CAD export golden: default staircase > STL is deterministic and unchanged 1`] = `
+{
+  "lines": 2438,
+  "sha256": "58f0493866f2f8bc",
+}
+`;
+
+exports[`CAD export golden: default staircase, metric > DXF is deterministic and unchanged 1`] = `
+{
+  "lines": 802,
+  "sha256": "c590d9967b371d1b",
+}
+`;
+
+exports[`CAD export golden: default staircase, metric > STL is deterministic and unchanged 1`] = `
+{
+  "lines": 2438,
+  "sha256": "8fc33df5e54b6ad5",
+}
+`;
+
+exports[`CAD export golden: l-shaped stair > DXF is deterministic and unchanged 1`] = `
+{
+  "lines": 914,
+  "sha256": "b58017a6af54d9bb",
+}
+`;
+
+exports[`CAD export golden: l-shaped stair > STL is deterministic and unchanged 1`] = `
+{
+  "lines": 2690,
+  "sha256": "e4456fe5a18858a0",
+}
+`;
+
+exports[`CAD export golden: ladder > DXF is deterministic and unchanged 1`] = `
+{
+  "lines": 354,
+  "sha256": "15920e024fe95a17",
+}
+`;
+
+exports[`CAD export golden: ladder > STL is deterministic and unchanged 1`] = `
+{
+  "lines": 1178,
+  "sha256": "7e7754cec16c0523",
+}
+`;
+
+exports[`CAD export golden: spiral stair > DXF is deterministic and unchanged 1`] = `
+{
+  "lines": 1410,
+  "sha256": "3783fb5fdfce9a1f",
+}
+`;
+
+exports[`CAD export golden: spiral stair > STL is deterministic and unchanged 1`] = `
+{
+  "lines": 20582,
+  "sha256": "94960527370cc96a",
+}
+`;
+
+exports[`CAD export golden: straight stair > DXF is deterministic and unchanged 1`] = `
+{
+  "lines": 802,
+  "sha256": "36dc5acfdbf7511e",
+}
+`;
+
+exports[`CAD export golden: straight stair > STL is deterministic and unchanged 1`] = `
+{
+  "lines": 2438,
+  "sha256": "58f0493866f2f8bc",
+}
+`;
+
+exports[`CAD export golden: u-shaped stair > DXF is deterministic and unchanged 1`] = `
+{
+  "lines": 914,
+  "sha256": "d9c13ac34cd03c98",
+}
+`;
+
+exports[`CAD export golden: u-shaped stair > STL is deterministic and unchanged 1`] = `
+{
+  "lines": 2690,
+  "sha256": "9e2a9b506904840d",
+}
+`;
