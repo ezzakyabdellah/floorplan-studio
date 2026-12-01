@@ -59,6 +59,11 @@ const REGISTRY: &[Def] = &[
         valid: non_empty_str,
     },
     Def {
+        key: "ai.ollamaModel",
+        default: || json!(""),
+        valid: |v| v.as_str().is_some_and(|s| s.len() <= 200 && s.trim() == s),
+    },
+    Def {
         key: MIGRATION_FLAG,
         default: || json!(false),
         valid: |v| v.is_boolean(),

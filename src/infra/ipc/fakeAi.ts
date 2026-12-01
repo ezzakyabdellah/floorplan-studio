@@ -66,6 +66,12 @@ export const aiHandlers: Record<string, (args: Args) => unknown> = {
     return Boolean(c);
   },
   ai_status: () => status,
+  ai_list_models: () => ({
+    gemini: [],
+    geminiError: "Add a Gemini API key to list Gemini models.",
+    ollama: ((status.models as string[] | undefined) ?? []).slice(),
+    ollamaError: null,
+  }),
   ai_log_list: () => logEntries,
   ai_log_export: () => null,
   ai_log_record_error: (args) => {

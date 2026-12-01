@@ -16,6 +16,9 @@ async function wrap<T>(fn: () => Promise<T>): Promise<Result<T>> {
 
 export const loadAiStatus = () => wrap(() => ipc.aiStatus());
 
+/** Selectable models of both providers. Failures are reported per provider inside the catalog. */
+export const loadModelCatalog = () => wrap(() => ipc.aiListModels());
+
 export const listAiLog = (limit = 100, before?: number) => wrap(() => ipc.aiLogList(limit, before));
 
 const toJsonl = (entries: AiLogEntry[]) => entries.map((e) => JSON.stringify(e)).join("\n") + (entries.length ? "\n" : "");

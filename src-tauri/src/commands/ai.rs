@@ -55,6 +55,7 @@ fn resolve(db: &Db) -> Result<Resolved, AppError> {
         preference: text("ai.providerPreference"),
         gemini_model: text("ai.geminiModel"),
         gemini_fast_model: text("ai.geminiFastModel"),
+        ollama_model: text("ai.ollamaModel"),
     };
     let (key, keyring_error) =
         match secrets::resolve_gemini_key(&KeyringStore, secrets::env_gemini_key()) {
@@ -115,6 +116,9 @@ pub async fn ai_generate(
         .clone()
         .unwrap_or_else(|| match resolved.provider {
             Provider::Gemini => resolved.cfg.gemini_model.clone(),
+            Provider::Ollama if !resolved.cfg.ollama_model.is_empty() => {
+                resolved.cfg.ollama_model.clone()
+            }
             Provider::Ollama => "ollama".to_string(),
         });
     let cancel = ai.registry.register(&request_id)?;
@@ -166,6 +170,47 @@ pub async fn ai_status(db: State<'_, Db>, ai: State<'_, AiState>) -> Result<AiSt
         resolved.key.is_some(),
     )
     .await)
+}
+
+#[derive(Debug, serde::Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "../../src/infra/ipc/generated/")]
+pub struct AiModelCatalog {
+    /// Gemini models that support text generation. Empty when no key is configured or the lookup failed.
+    pub gemini: Vec<String>,
+    pub gemini_error: Option<String>,
+    /// Models installed in the local Ollama.
+    pub ollama: Vec<String>,
+    pub ollama_error: Option<String>,
+}
+
+/// Both providers' selectable models. The Gemini key is used here and never leaves the backend.
+#[tauri::command]
+pub async fn ai_list_models(
+    db: State<'_, Db>,
+    ai: State<'_, AiState>,
+) -> Result<AiModelCatalog, AppError> {
+    let resolved = resolve(&db)?;
+    let (gemini, gemini_error) = match resolved.key.as_deref() {
+        None => (
+            Vec::new(),
+            Some("Add a Gemini API key to list Gemini models.".to_string()),
+        ),
+        Some(key) => match ai.clients.gemini.list_models(key).await {
+            Ok(models) => (models, None),
+            Err(e) => (Vec::new(), Some(e.message)),
+        },
+    };
+    let (ollama, ollama_error) = match ai.clients.ollama.status_models().await {
+        Ok(models) => (models, None),
+        Err(e) => (Vec::new(), Some(e.message)),
+    };
+    Ok(AiModelCatalog {
+        gemini,
+        gemini_error,
+        ollama,
+        ollama_error,
+    })
 }
 
 #[derive(Debug, Deserialize, TS)]

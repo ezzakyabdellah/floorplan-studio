@@ -255,6 +255,51 @@ impl Accumulator {
 }
 
 impl GeminiClient {
+    /// Models that support `generateContent`, without the `models/` prefix, sorted. The key goes only in a header.
+    pub async fn list_models(&self, api_key: &str) -> Result<Vec<String>, AppError> {
+        let url = format!("{}/v1beta/models?pageSize=1000", self.base_url);
+        let response = self
+            .http
+            .get(&url)
+            .header("x-goog-api-key", api_key)
+            .timeout(Duration::from_secs(10))
+            .send()
+            .await
+            .map_err(map_transport_error)?;
+        let status = response.status().as_u16();
+        let text = response.text().await.unwrap_or_default();
+        if !(200..300).contains(&status) {
+            return Err(map_http_error(status, &text));
+        }
+        let value: Value = serde_json::from_str(&text).map_err(|_| {
+            err(
+                ErrorCode::UpstreamError,
+                "Gemini returned an unreadable model list.",
+            )
+        })?;
+        let mut models: Vec<String> = value
+            .get("models")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|m| {
+                m.get("supportedGenerationMethods")
+                    .and_then(Value::as_array)
+                    .is_some_and(|methods| {
+                        methods
+                            .iter()
+                            .any(|x| x.as_str() == Some("generateContent"))
+                    })
+            })
+            .filter_map(|m| m.get("name").and_then(Value::as_str))
+            .map(|n| n.strip_prefix("models/").unwrap_or(n).to_string())
+            .filter(|n| n.starts_with("gemini"))
+            .collect();
+        models.sort();
+        models.dedup();
+        Ok(models)
+    }
+
     /// Streams a generation. `on_chunk` receives text deltas as they arrive. The API key goes only in a header.
     pub async fn generate(
         &self,
@@ -497,6 +542,32 @@ mod tests {
         assert!(head.contains("x-goog-api-key: secret-key"));
         assert!(head.starts_with("post /v1beta/models/gemini-x:streamgeneratecontent?alt=sse"));
         assert!(!head.lines().next().unwrap().contains("secret"));
+    }
+
+    #[tokio::test]
+    async fn lists_text_models_with_the_key_only_in_a_header() {
+        let body = r#"{"models":[
+            {"name":"models/gemini-b","supportedGenerationMethods":["generateContent"]},
+            {"name":"models/gemini-a","supportedGenerationMethods":["generateContent","countTokens"]},
+            {"name":"models/embedding-001","supportedGenerationMethods":["embedContent"]},
+            {"name":"models/gemini-embed","supportedGenerationMethods":["embedContent"]},
+            {"name":"models/imagen-x","supportedGenerationMethods":["generateContent"]}]}"#;
+        let server = serve(vec![Script::new(200, "application/json", &[body])]).await;
+        let models = GeminiClient::new(&server.base_url)
+            .list_models("SECRET-KEY")
+            .await
+            .unwrap();
+        assert_eq!(models, vec!["gemini-a", "gemini-b"]);
+        let raw = server.requests.lock().unwrap()[0].clone();
+        let head = raw.split("\r\n\r\n").next().unwrap().to_ascii_lowercase();
+        assert!(head.contains("x-goog-api-key: secret-key"));
+        assert!(!head.lines().next().unwrap().contains("secret"));
+
+        let denied = serve(vec![Script::new(403, "application/json", &["{}"])]).await;
+        assert!(GeminiClient::new(&denied.base_url)
+            .list_models("k")
+            .await
+            .is_err());
     }
 
     #[tokio::test]

@@ -3,6 +3,7 @@ import { call } from "./client";
 import { createChunkChannel } from "./channel";
 import {
   aiLogEntrySchema,
+  aiModelCatalogSchema,
   aiResultSchema,
   aiStatusSchema,
   type AiGenerateRequest,
@@ -16,6 +17,8 @@ export async function aiGenerate(req: AiGenerateRequest, onChunk: (chunk: string
 export const aiCancel = (requestId: string) => call("ai_cancel", { requestId }, z.boolean());
 
 export const aiStatus = () => call("ai_status", undefined, aiStatusSchema);
+
+export const aiListModels = () => call("ai_list_models", undefined, aiModelCatalogSchema);
 
 export const aiLogList = (limit?: number, before?: number) =>
   call("ai_log_list", { query: { limit: limit ?? null, before: before ?? null } }, z.array(aiLogEntrySchema));

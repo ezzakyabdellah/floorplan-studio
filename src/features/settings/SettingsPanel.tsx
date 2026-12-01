@@ -3,6 +3,7 @@ import type { SettingKey, Settings } from "../../domain/settings/settings.schema
 import { useSettingsStore } from "../../state/settingsStore";
 import { Button } from "../../shared/ui/Button";
 import { Panel } from "../../shared/ui/Panel";
+import { ModelSettings } from "./ModelSettings";
 import { RuntimeDependencyStatus } from "./RuntimeDependencyStatus";
 
 function SelectRow<K extends SettingKey>({ label, k, options }: { label: string; k: K; options: Settings[K][] }) {
@@ -64,6 +65,8 @@ export function SettingsPanel() {
           </Button>
         </div>
       </section>
+
+      <ModelSettings />
 
       {error ? <p className="text-xs text-red-300">{error}</p> : null}
       <RuntimeDependencyStatus />

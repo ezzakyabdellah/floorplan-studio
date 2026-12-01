@@ -8,6 +8,8 @@ export const settingsSchema = z.object({
   "ai.providerPreference": z.enum(["auto", "gemini", "ollama"]),
   "ai.geminiModel": z.string().min(1),
   "ai.geminiFastModel": z.string().min(1),
+  /** Empty = choose automatically from the installed local models. */
+  "ai.ollamaModel": z.string().max(200),
   "migration.localStorageV1": z.boolean(),
   "migration.aiLogV1": z.boolean(),
 });
@@ -23,6 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   "ai.providerPreference": "auto",
   "ai.geminiModel": "gemini-4-hydrogen",
   "ai.geminiFastModel": "gemini-3.5-flash-lite",
+  "ai.ollamaModel": "",
   "migration.localStorageV1": false,
   "migration.aiLogV1": false,
 };

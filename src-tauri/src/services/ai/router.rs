@@ -27,6 +27,8 @@ pub struct AiConfig {
     pub preference: String,
     pub gemini_model: String,
     pub gemini_fast_model: String,
+    /// Empty = pick automatically from the installed models.
+    pub ollama_model: String,
 }
 
 impl AiConfig {
@@ -186,7 +188,10 @@ pub async fn execute(
         Provider::Ollama => {
             let time = limit(req, ollama::DEFAULT_TIMEOUT_MS);
             let fut = async {
-                let model = ollama::resolve_model(&clients.ollama, req.model.as_deref()).await?;
+                let preferred = Some(cfg.ollama_model.as_str()).filter(|m| !m.is_empty());
+                let model =
+                    ollama::resolve_model(&clients.ollama, req.model.as_deref().or(preferred))
+                        .await?;
                 clients.ollama.generate(&model, req, on_chunk).await
             };
             guarded(fut, cancel, time, "Ollama").await
@@ -250,6 +255,7 @@ mod tests {
             preference: "auto".into(),
             gemini_model: "g-main".into(),
             gemini_fast_model: "g-fast".into(),
+            ollama_model: String::new(),
         }
     }
 
@@ -363,6 +369,30 @@ mod tests {
         .await
         .unwrap_err();
         assert_eq!(e.code, ErrorCode::EmptyResponse);
+    }
+
+    #[tokio::test]
+    async fn ollama_uses_the_configured_model_without_listing() {
+        let c = clients(
+            vec![Script::new(200, "text/event-stream", &[&sse("x")])],
+            vec![Script::new(404, "application/json", &["{}"])],
+        )
+        .await;
+        let mut config = cfg();
+        config.ollama_model = "custom:7b".into();
+        let e = execute(
+            &c,
+            &config,
+            Provider::Ollama,
+            None,
+            &req(),
+            &CancellationToken::new(),
+            &|_| {},
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(e.code, ErrorCode::ModelNotFound);
+        assert!(e.message.contains("custom:7b"), "{}", e.message);
     }
 
     #[tokio::test]

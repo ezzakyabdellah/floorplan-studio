@@ -28,6 +28,14 @@ export const aiStatusSchema = z.object({
 });
 export type AiStatus = z.infer<typeof aiStatusSchema>;
 
+export const aiModelCatalogSchema = z.object({
+  gemini: z.array(z.string()),
+  geminiError: z.string().nullish(),
+  ollama: z.array(z.string()),
+  ollamaError: z.string().nullish(),
+});
+export type AiModelCatalog = z.infer<typeof aiModelCatalogSchema>;
+
 export const aiLogEntrySchema = z.object({
   id: z.number().int(),
   ts: z.string(),
