@@ -40,6 +40,7 @@ function CheckRow({ check }: { check: ComplianceCheck }) {
             <span className={cn("rounded-full border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider", styles.badge)}>{check.status}</span>
           </div>
           <p className="mt-1 text-[11px] leading-relaxed text-slate-400">{check.detail}</p>
+          {check.fix && <p className="mt-1 text-[11px] leading-relaxed text-slate-300">Fix: {check.fix}</p>}
         </div>
       </div>
     </button>
@@ -100,6 +101,7 @@ export function CompliancePanel() {
           <ul className="mt-2 space-y-2 text-[11px] leading-relaxed text-slate-400">
             <li>Doorways must be at least 32 in (0.81 m) clear width for egress.</li>
             <li>Every wall must connect to another wall at one of its endpoints.</li>
+            <li>Every enclosed room must be reachable by doors from an entrance.</li>
           </ul>
         </div>
       </div>

@@ -3,6 +3,7 @@ import { createId } from "../domain/shared/ids";
 import { createDefaultScene } from "../domain/floorplan/defaultScene";
 import { normalizeFurnitureScaleFactor, scaleFurnitureByFactor } from "../domain/floorplan/furnitureScale";
 import * as ops from "../domain/floorplan/sceneOps";
+import { findLockViolations, lockStructure, type LockViolation, type SceneLock } from "../domain/floorplan/sceneDiff";
 import { isFloorPlanUnit } from "../domain/floorplan/units";
 import type {
   ActiveTool,
@@ -61,6 +62,13 @@ type FloorPlanState = {
   updateFurniture: (id: string, patch: Partial<Omit<Furniture, "id">>, record?: boolean) => void;
   deleteFurniture: (id: string) => void;
   setFurniture: (furniture: Furniture[]) => void;
+  /** Replaces the whole document (undoable), e.g. after importing plan text. */
+  replaceDoc: (doc: FloorPlanDoc) => void;
+  /**
+   * Applies `produce(doc)` only if no element in `lock` is removed or changed. Returns the violations
+   * (empty when the edit was applied), so callers can tell the user why an AI edit was rejected.
+   */
+  applyGuarded: (produce: (doc: FloorPlanDoc) => FloorPlanDoc, lock: (doc: FloorPlanDoc) => SceneLock) => LockViolation[];
   /** Delete order: opening, then wall, then furniture. Returns whether something was removed. */
   deleteSelection: () => boolean;
   importPlan: (
@@ -193,10 +201,23 @@ export const useFloorPlanStore = create<FloorPlanState>((set, get) => {
     setFurniture: (furniture) => {
       const sel = get().selection;
       const keep = sel?.kind === "furniture" && furniture.some((f) => f.id === sel.id);
-      commit(
-        { ...get().doc, furniture: scaleFurnitureByFactor(furniture, scaleFactor()) },
-        sel?.kind === "furniture" && !keep ? { selection: null } : {},
-      );
+      const before = get().doc;
+      const next = { ...before, furniture: scaleFurnitureByFactor(furniture, scaleFactor()) };
+      // AI furnishing must never alter the structure; refuse the edit if it somehow would.
+      if (findLockViolations(before, next, lockStructure(before)).length > 0) return;
+      commit(next, sel?.kind === "furniture" && !keep ? { selection: null } : {});
+    },
+
+    replaceDoc: (doc) => {
+      commit({ ...doc, furnitureScaleFactor: scaleFactor() }, { ...emptySelection, activeTool: "select", revision: get().revision + 1 });
+    },
+
+    applyGuarded: (produce, lock) => {
+      const before = get().doc;
+      const after = produce(before);
+      const violations = findLockViolations(before, after, lock(before));
+      if (violations.length === 0) commit(after, { ...emptySelection });
+      return violations;
     },
 
     deleteSelection: () => {

@@ -13,6 +13,8 @@ describe("egress", () => {
     const r = runComplianceChecks(box, [{ id: "w1", wallId: "a", type: "window", positionOnWall: 0.5, width: 4 }]);
     expect(r.checks[0]).toEqual({
       id: "egress-none",
+      code: "EGRESS_NO_DOORS",
+      fix: "Add at least one door of 32 in or wider.",
       rule: "egress",
       title: "Doorway egress",
       status: "warning",
@@ -56,10 +58,10 @@ describe("connectivity", () => {
   });
 
   it("passes for a closed room, with singular and plural wording", () => {
-    expect(runComplianceChecks(box, []).checks.at(-1)).toMatchObject({ id: "connectivity-pass", status: "pass", detail: "4 walls form a connected structure." });
+    expect(runComplianceChecks(box, []).checks.find((c) => c.rule === "connectivity")).toMatchObject({ id: "connectivity-pass", status: "pass", detail: "4 walls form a connected structure." });
     // A single wall has nothing to connect to, so it is isolated rather than "connected".
-    expect(runComplianceChecks([box[0]], []).checks.at(-1)?.id).toBe("connectivity-a");
-    expect(runComplianceChecks([box[0], wall("x", 10, 0, 10, 5)], []).checks.at(-1)?.detail).toBe("2 walls form a connected structure.");
+    expect(runComplianceChecks([box[0]], []).checks.find((c) => c.rule === "connectivity")?.id).toBe("connectivity-a");
+    expect(runComplianceChecks([box[0], wall("x", 10, 0, 10, 5)], []).checks.find((c) => c.rule === "connectivity")?.detail).toBe("2 walls form a connected structure.");
   });
 
   it("flags an isolated wall with its coordinates", () => {
@@ -105,15 +107,15 @@ describe("connectivity", () => {
 describe("report", () => {
   it("orders egress before connectivity and counts statuses", () => {
     const r = runComplianceChecks([...box, wall("far", 30, 30, 35, 30)], [door("n", "a", 2)]);
-    expect(r.checks.map((c) => c.rule)).toEqual(["egress", "connectivity"]);
-    expect({ pass: r.passCount, fail: r.failCount, warn: r.warningCount, ok: r.allPassing }).toEqual({ pass: 0, fail: 2, warn: 0, ok: false });
+    expect(r.checks.map((c) => c.rule)).toEqual(["egress", "connectivity", "reachability"]);
+    expect({ pass: r.passCount, fail: r.failCount, warn: r.warningCount, ok: r.allPassing }).toEqual({ pass: 1, fail: 2, warn: 0, ok: false });
   });
 
   it("the default scene passes everything", () => {
     const scene = createDefaultScene();
     const r = runComplianceChecks(scene.walls, scene.openings);
     expect(r.allPassing).toBe(true);
-    expect(r.passCount).toBe(2);
+    expect(r.passCount).toBe(3);
   });
 
   it("handles 500 walls quickly", () => {
@@ -122,7 +124,7 @@ describe("report", () => {
     const r = runComplianceChecks(walls, []);
     expect(performance.now() - started).toBeLessThan(1500);
     expect(r.allPassing).toBe(false); // no doors
-    expect(r.checks.at(-1)?.status).toBe("pass");
+    expect(r.checks.find((c) => c.rule === "connectivity")?.status).toBe("pass");
   });
 });
 
@@ -137,5 +139,36 @@ describe("complianceFocus", () => {
   it("has no target for summary checks", () => {
     const r = runComplianceChecks([], []);
     expect(r.checks.map(complianceFocus)).toEqual([null, null]);
+  });
+});
+
+describe("reachability", () => {
+  // Two 10x10 rooms side by side sharing the wall x=10; front door on the south wall of the left room.
+  const twoRooms = [
+    wall("n1", 0, 0, 10, 0), wall("n2", 10, 0, 20, 0),
+    wall("s1", 10, 10, 0, 10), wall("s2", 20, 10, 10, 10),
+    wall("w", 0, 10, 0, 0), wall("e", 20, 0, 20, 10),
+    wall("mid", 10, 0, 10, 10),
+  ];
+  const front = door("front", "s1", 3);
+  const inner = door("inner", "mid", 3);
+
+  it("passes when every room is reachable from an exterior door", () => {
+    const r = runComplianceChecks(twoRooms, [front, inner]);
+    expect(r.checks.find((c) => c.rule === "reachability")).toMatchObject({ id: "reachability-pass", code: "REACH_OK", status: "pass" });
+  });
+
+  it("fails the room that has no door path, with a code and a fix", () => {
+    const r = runComplianceChecks(twoRooms, [front]);
+    const failed = r.checks.filter((c) => c.rule === "reachability");
+    expect(failed).toHaveLength(1);
+    expect(failed[0]).toMatchObject({ code: "REACH_ROOM_UNREACHABLE", status: "fail" });
+    expect(failed[0].fix).toContain("Add a door");
+    expect(complianceFocus(failed[0])).toBeNull();
+  });
+
+  it("warns when rooms exist but nothing leads in from outside", () => {
+    const r = runComplianceChecks(twoRooms, [inner]);
+    expect(r.checks.find((c) => c.rule === "reachability")).toMatchObject({ code: "REACH_NO_ENTRANCE", status: "warning" });
   });
 });

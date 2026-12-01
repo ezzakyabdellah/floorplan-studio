@@ -76,6 +76,8 @@ export function rasterizeRooms(walls: Wall[], openings: Opening[]) {
   const visited = new Uint8Array(size);
   const roomAt = new Int32Array(size);
   roomAt.fill(-1);
+  /** 1 for open cells connected to the grid border (outside the building). */
+  const exterior = new Uint8Array(size);
 
   for (const wall of walls) {
     const radius = Math.max(0.06, wall.thickness / 2 + cellSize * 0.62);
@@ -151,6 +153,10 @@ export function rasterizeRooms(walls: Wall[], openings: Opening[]) {
       }
     }
 
+    if (touchesGridEdge) {
+      for (let index = 0; index < tail; index += 1) exterior[queue[index]] = 1;
+    }
+
     const area = tail * cellSize * cellSize;
     if (touchesGridEdge || area < minimumArea) continue;
 
@@ -194,6 +200,7 @@ export function rasterizeRooms(walls: Wall[], openings: Opening[]) {
   return {
     bounds,
     grid: { originX, originY, cellSize, columns, rows, roomAt } satisfies FloorGrid,
+    exterior,
     rooms,
   };
 }

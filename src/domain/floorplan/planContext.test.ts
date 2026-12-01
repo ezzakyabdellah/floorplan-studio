@@ -15,8 +15,11 @@ describe("buildPlanContext", () => {
       [
         "Scene summary: 4 walls, 1 openings. Units are feet.",
         "Deterministic rule engine results:",
-        "- [PASS] Doorway egress: 1 doorway meet the 32 in minimum clear width.",
-        "- [PASS] Wall connectivity: 4 walls form a connected structure.",
+        "- [PASS] Doorway egress (EGRESS_OK): 1 doorway meet the 32 in minimum clear width.",
+        "- [PASS] Wall connectivity (CONNECTIVITY_OK): 4 walls form a connected structure.",
+        "- [PASS] Room reachability (REACH_OK): All 1 room can be reached by doors from the entrance.",
+        "Rooms (detected from walls):",
+        "- Room 1: ~274 sq ft, centre (10.0, 7.4), doors to outside",
         "Wall geometry:",
         "W1: (0.0, 0.0) -> (20.0, 0.0), length 20.0 ft, thickness 0.50 ft, height 8.0 ft",
         "W2: (20.0, 0.0) -> (20.0, 15.0), length 15.0 ft, thickness 0.50 ft, height 8.0 ft",
