@@ -8,12 +8,14 @@ import { ChatTab } from "./ChatTab";
 import { FurnishTab } from "./FurnishTab";
 import { GenerateTab } from "./GenerateTab";
 import { ProviderPicker } from "./ProviderPicker";
+import { RoomDesignPanel } from "../room-design/RoomDesignPanel";
 
-type Tab = "chat" | "generate" | "furnish";
+type Tab = "chat" | "generate" | "furnish" | "room";
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "chat", label: "Chat" },
   { id: "generate", label: "Generate" },
   { id: "furnish", label: "Furnish" },
+  { id: "room", label: "Room" },
 ];
 
 /** The AI side panel. Opening it closes the compliance panel (they share the slot). */
@@ -54,7 +56,7 @@ export function AssistantPanel() {
       </div>
 
       <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-        {tab === "chat" ? <ChatTab /> : tab === "generate" ? <GenerateTab /> : <FurnishTab />}
+        {tab === "chat" ? <ChatTab /> : tab === "generate" ? <GenerateTab /> : tab === "furnish" ? <FurnishTab /> : <RoomDesignPanel />}
       </div>
 
       <div className="flex items-center gap-2 border-t border-line px-4 py-2 text-[11px]">

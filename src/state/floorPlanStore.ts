@@ -62,6 +62,8 @@ type FloorPlanState = {
   updateFurniture: (id: string, patch: Partial<Omit<Furniture, "id">>, record?: boolean) => void;
   deleteFurniture: (id: string) => void;
   setFurniture: (furniture: Furniture[]) => void;
+  /** Moves/rotates existing furniture in one undo step (rotation in radians). */
+  applyFurniturePoses: (poses: Array<{ id: string; x: number; y: number; rotation: number }>) => void;
   /** Replaces the whole document (undoable), e.g. after importing plan text. */
   replaceDoc: (doc: FloorPlanDoc) => void;
   /**
@@ -206,6 +208,12 @@ export const useFloorPlanStore = create<FloorPlanState>((set, get) => {
       // AI furnishing must never alter the structure; refuse the edit if it somehow would.
       if (findLockViolations(before, next, lockStructure(before)).length > 0) return;
       commit(next, sel?.kind === "furniture" && !keep ? { selection: null } : {});
+    },
+
+    applyFurniturePoses: (poses) => {
+      if (poses.length === 0) return;
+      const doc = poses.reduce((d, p) => ops.updateFurniture(d, p.id, { x: p.x, y: p.y, rotation: p.rotation }), get().doc);
+      commit(doc);
     },
 
     replaceDoc: (doc) => {

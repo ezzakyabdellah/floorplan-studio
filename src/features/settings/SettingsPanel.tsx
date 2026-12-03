@@ -3,6 +3,7 @@ import type { SettingKey, Settings } from "../../domain/settings/settings.schema
 import { useSettingsStore } from "../../state/settingsStore";
 import { Button } from "../../shared/ui/Button";
 import { Panel } from "../../shared/ui/Panel";
+import { HfTokenField } from "./HfTokenField";
 import { ModelSettings } from "./ModelSettings";
 import { RuntimeDependencyStatus } from "./RuntimeDependencyStatus";
 
@@ -67,6 +68,7 @@ export function SettingsPanel() {
       </section>
 
       <ModelSettings />
+      <HfTokenField />
 
       {error ? <p className="text-xs text-red-300">{error}</p> : null}
       <RuntimeDependencyStatus />

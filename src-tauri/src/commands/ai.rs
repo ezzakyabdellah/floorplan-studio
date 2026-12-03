@@ -1,10 +1,14 @@
 use crate::db::Db;
 use crate::error::{AppError, ErrorCode};
+use crate::services::ai::gemini_image;
+use crate::services::ai::hf_image::{
+    self, HfKeyringStore, HfStatus, ImageBackend, ImageGenerateRequest, ImageGenerateResult,
+};
 use crate::services::ai::router::{self, AiConfig, Clients, Registry};
 use crate::services::ai::{self, AiGenerateRequest, AiResult, AiStatus, Provider};
 use crate::services::ai_log::{self, AiLogEntry};
 use crate::services::projects::now_iso;
-use crate::services::secrets::{self, KeyringStore};
+use crate::services::secrets::{self, KeyStore, KeyringStore};
 use crate::services::settings;
 use serde::Deserialize;
 use serde_json::Value;
@@ -16,6 +20,7 @@ use ts_rs::TS;
 pub struct AiState {
     pub clients: Clients,
     pub registry: Registry,
+    pub hf_image: hf_image::HfImageClient,
 }
 
 impl AiState {
@@ -23,6 +28,7 @@ impl AiState {
         Self {
             clients: Clients::production(),
             registry: Registry::default(),
+            hf_image: hf_image::HfImageClient::new(hf_image::DEFAULT_BASE_URL),
         }
     }
 }
@@ -318,4 +324,92 @@ mod tests {
         .is_err());
         assert!(checked_export_path(dir.path().to_str().unwrap()).is_err());
     }
+}
+
+// ---- Hugging Face image generation ----
+
+#[tauri::command]
+pub fn hf_status() -> HfStatus {
+    hf_image::status(&HfKeyringStore, hf_image::env_token())
+}
+
+#[tauri::command]
+pub fn hf_set_token(token: String) -> Result<HfStatus, AppError> {
+    hf_image::set_token(&HfKeyringStore, &token)?;
+    Ok(hf_image::status(&HfKeyringStore, hf_image::env_token()))
+}
+
+#[tauri::command]
+pub fn hf_clear_token() -> Result<HfStatus, AppError> {
+    HfKeyringStore.clear()?;
+    Ok(hf_image::status(&HfKeyringStore, hf_image::env_token()))
+}
+
+/// One image from the chosen backend (Hugging Face or Gemini). Cancel with `ai_cancel(requestId)`.
+#[tauri::command]
+pub async fn ai_generate_image(
+    db: State<'_, Db>,
+    ai: State<'_, AiState>,
+    req: ImageGenerateRequest,
+) -> Result<ImageGenerateResult, AppError> {
+    hf_image::validate(&req)?;
+    let (provider_name, model_label, secret) = match req.backend {
+        ImageBackend::Huggingface => {
+            let (t, _) = hf_image::resolve_token(&HfKeyringStore, hf_image::env_token())?
+                .ok_or_else(|| {
+                    AppError::new(
+                        ErrorCode::NotConfigured,
+                        "Add a Hugging Face access token in Settings to generate images.",
+                    )
+                })?;
+            ("huggingface", hf_image::MODEL_LABEL, t)
+        }
+        ImageBackend::Gemini => {
+            let (k, _) = secrets::resolve_gemini_key(&KeyringStore, secrets::env_gemini_key())?
+                .ok_or_else(|| {
+                    AppError::new(
+                        ErrorCode::NotConfigured,
+                        "Add a Gemini API key in Settings to generate images with Gemini.",
+                    )
+                })?;
+            ("gemini", gemini_image::DEFAULT_MODEL, k)
+        }
+    };
+    let cancel = ai.registry.register(&req.request_id)?;
+    let result = tokio::select! {
+        _ = cancel.cancelled() => Err(AppError::new(ErrorCode::Cancelled, "The image request was cancelled.")),
+        r = async {
+            match req.backend {
+                ImageBackend::Huggingface => ai.hf_image.generate(&secret, &req).await,
+                ImageBackend::Gemini => ai.clients.gemini.generate_image(&secret, gemini_image::DEFAULT_MODEL, &req).await,
+            }
+        } => r,
+    };
+    ai.registry.finish(&req.request_id);
+    if let Ok(conn) = db.conn.lock() {
+        let ts = now_iso();
+        let _ = match &result {
+            Ok(r) => ai_log::record(
+                &conn,
+                &ts,
+                "room-image",
+                provider_name,
+                &r.model,
+                Ok(&format!(
+                    "image {} ({} bytes base64)",
+                    r.mime,
+                    r.data_base64.len()
+                )),
+            ),
+            Err(e) => ai_log::record(
+                &conn,
+                &ts,
+                "room-image",
+                provider_name,
+                model_label,
+                Err(&e.message),
+            ),
+        };
+    }
+    result
 }

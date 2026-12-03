@@ -1,5 +1,7 @@
 //! Provider-agnostic text/JSON generation over Gemini and Ollama. All network I/O for AI lives here.
 pub mod gemini;
+pub mod gemini_image;
+pub mod hf_image;
 pub mod lines;
 pub mod ollama;
 pub mod router;
