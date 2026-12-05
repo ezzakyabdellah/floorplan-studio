@@ -47,3 +47,6 @@ desktop.ini
 *.njsproj
 *.sln
 *.sw?
+
+# Recorded animation videos (large)
+docs/animations/video/

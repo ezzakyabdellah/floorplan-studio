@@ -1,0 +1,67 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI generation with ArchLang · FloorPlan Studio</title><link rel="stylesheet" href="shared.css"></head><body>
+<header><a href="index.html">← All animations</a><h1>AI generation with ArchLang</h1><p>The model writes source code; the compiler is the validator; failures go back to the model. At most 6 attempts. Space = play/pause, ←/→ = step.</p></header>
+<main><div class="stage"><svg viewBox="0 0 960 440" role="img" aria-label="ArchLang generate, heal, compile and correct loop">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#93a4c3"/></marker><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#f87171"/></marker><marker id="ay" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#fbbf24"/></marker></defs>
+<g data-s="0">
+ <rect class="box a" x="20" y="70" width="160" height="80" rx="10"/><text class="big mid" x="100" y="102">Brief</text><text class="sub mid" x="100" y="124">“3-bed flat, ~90 m²”</text>
+ <rect class="box g" x="200" y="70" width="160" height="80" rx="10"/><text class="big mid" x="280" y="102">Prompt</text><text class="sub mid" x="280" y="124">grammar + rules + brief</text>
+ <rect class="box v" x="380" y="70" width="160" height="80" rx="10"/><text class="big mid" x="460" y="102">LLM</text><text class="sub mid" x="460" y="124">Gemini / Ollama · t=0.2</text>
+ <rect class="box y" x="560" y="70" width="160" height="80" rx="10"/><text class="big mid" x="640" y="102">Extract + heal</text><text class="sub mid" x="640" y="124">fix what needs no model</text>
+ <rect class="box r" x="740" y="70" width="160" height="80" rx="10"/><text class="big mid" x="820" y="102">ArchLang compiler</text><text class="sub mid" x="820" y="124">errors + lint warnings</text>
+ <rect class="box y" x="740" y="270" width="160" height="80" rx="10"/><text class="big mid" x="820" y="302">Layout checks</text><text class="sub mid" x="820" y="324">structural · intent gates</text>
+ <rect class="box g" x="560" y="270" width="160" height="80" rx="10"/><text class="big mid" x="640" y="302">Convert</text><text class="sub mid" x="640" y="324">walls · openings · rooms</text>
+ <rect class="box a" x="380" y="270" width="160" height="80" rx="10"/><text class="big mid" x="460" y="302">Best candidate</text><text class="sub mid" x="460" y="324">fewest blocking issues</text>
+ <rect class="box g" x="200" y="270" width="160" height="80" rx="10"/><text class="big mid" x="280" y="302">Editable plan</text><text class="sub mid" x="280" y="324">2D · 3D · compliance</text>
+ <g class="ln" marker-end="url(#ah)"><line x1="180" y1="110" x2="198" y2="110"/><line x1="360" y1="110" x2="378" y2="110"/><line x1="540" y1="110" x2="558" y2="110"/><line x1="720" y1="110" x2="738" y2="110"/><line x1="820" y1="152" x2="820" y2="268"/><line x1="738" y1="310" x2="722" y2="310"/><line x1="558" y1="310" x2="542" y2="310"/><line x1="378" y1="310" x2="362" y2="310"/></g>
+</g>
+<!-- feedback buses -->
+<path class="ln r draw" data-s="7" data-e="8" pathLength="1" d="M800 68V42H290V66" marker-end="url(#ar)" stroke-width="3"/>
+<path class="ln y draw" data-s="8" data-e="9" pathLength="1" d="M900 310H936V20H270V66" marker-end="url(#ay)" stroke-width="3"/>
+<text data-s="7" data-e="8" class="mono mid" x="545" y="36" style="fill:#f87171">compile errors + line numbers</text>
+<text data-s="8" data-e="9" class="mono mid" x="600" y="14" style="fill:#fbbf24">blocking layout issues</text>
+<text data-s="3" data-e="7" class="mono mid" x="280" y="143" style="fill:#4ade80">attempt 1 / 6</text>
+<text data-s="8" data-e="11" class="mono mid" x="280" y="143" style="fill:#4ade80">attempt 3 / 6</text>
+<text data-s="7" data-e="8" class="mono mid" x="280" y="143" style="fill:#4ade80">attempt 2 / 6</text>
+<!-- code panel -->
+<rect data-s="5" x="20" y="165" width="700" height="92" rx="8" fill="#0f1626" stroke="#2b3a57"/>
+<g data-s="5" data-e="7" class="mono"><text x="34" y="186">plan "Flat" {</text><text x="34" y="204">  room id=living at (0,0) size 5000x4000 uses living</text><text x="34" y="222" style="fill:#f87171">  room id=bed size 3000x3500 right-of living uses bedroom   // clause order</text><text x="34" y="240">  door between living and bed at center width 800</text></g>
+<g data-s="6" data-e="7" class="mono"><text x="420" y="186" style="fill:#4ade80">✓ reordered clauses · comment stripped</text></g>
+<g data-s="7" data-e="8" class="mono"><text x="34" y="186">plan "Flat" {</text><text x="34" y="204">  room id=living at (0,0) size 5000x4000 uses living</text><text x="34" y="222">  room id=bed right-of living size 3000x3500 uses bedroom</text><text x="34" y="240">  door between living and bed at center width 800</text><text x="500" y="204" style="fill:#f87171">✗ line 4: door width exceeds wall</text></g>
+<g data-s="8" data-e="10" class="mono"><text x="34" y="186">plan "Flat" { … room id=study … }</text><text x="34" y="204" style="fill:#4ade80">✓ compiles</text><text x="34" y="222" style="fill:#fbbf24">⚠ UNREACHABLE: study has no door path from the entrance</text></g>
+<g data-s="9" data-e="10" class="mono"><text x="34" y="240" style="fill:#4ade80">✓ attempt 3 fixes it: 0 blocking issues</text></g>
+<g data-s="10" data-e="11" class="mono"><text x="34" y="186">archlangToPlan(compiled) →</text><text x="34" y="204">  walls[ ] · openings[ ] · rooms[ ] (with area_m²)</text><text x="34" y="222" style="fill:#fbbf24">runComplianceChecks → advisory warnings only</text></g>
+<g data-s="11" data-e="12" class="mono"><text x="34" y="186">best = fewest blocking issues</text><text x="34" y="204">stop early when blocking = 0</text><text x="34" y="222">after 6 tries: best compiling plan, or a clear error</text></g>
+<!-- highlights -->
+<rect data-s="2" data-e="3" class="pulse" x="20" y="70" width="160" height="80" rx="10" fill="none" stroke="#38bdf8" stroke-width="3"/>
+<rect data-s="3" data-e="4" class="pulse" x="200" y="70" width="160" height="80" rx="10" fill="none" stroke="#4ade80" stroke-width="3"/>
+<rect data-s="5" data-e="6" class="pulse" x="380" y="70" width="160" height="80" rx="10" fill="none" stroke="#a78bfa" stroke-width="3"/>
+<rect data-s="6" data-e="7" class="pulse" x="560" y="70" width="160" height="80" rx="10" fill="none" stroke="#fbbf24" stroke-width="3"/>
+<rect data-s="7" data-e="9" class="pulse" x="740" y="70" width="160" height="80" rx="10" fill="none" stroke="#f87171" stroke-width="3"/>
+<rect data-s="9" data-e="10" class="pulse" x="740" y="270" width="160" height="80" rx="10" fill="none" stroke="#fbbf24" stroke-width="3"/>
+<rect data-s="10" data-e="11" class="pulse" x="560" y="270" width="160" height="80" rx="10" fill="none" stroke="#4ade80" stroke-width="3"/>
+<rect data-s="11" data-e="12" class="pulse" x="380" y="270" width="160" height="80" rx="10" fill="none" stroke="#38bdf8" stroke-width="3"/>
+<rect data-s="12" class="pulse" x="200" y="270" width="160" height="80" rx="10" fill="none" stroke="#4ade80" stroke-width="3"/>
+<text data-s="2" data-e="3" class="mono" x="20" y="176" style="fill:#38bdf8">validateBrief → extractIntent</text>
+<text data-s="2" data-e="3" class="mono" x="20" y="196" style="fill:#93a4c3">{ bedrooms: 3, area ≈ 90 m² }</text>
+<text data-s="12" class="mono" x="20" y="392" style="fill:#4ade80">Also: a “hybrid” path lets a solver decide the layout and uses the same compiler only to double-check it.</text>
+<g data-s="2" data-pos="2:100,142;3:280,142;5:460,142;6:640,142;7:820,142;9:820,342;10:640,342;11:460,342;12:280,342"><circle r="6" class="dot"/></g>
+<rect data-s="4" data-e="5" x="20" y="165" width="700" height="92" rx="8" fill="#0f1626" stroke="#2b3a57"/>
+<g data-s="4" data-e="5" class="mono"><text x="34" y="186" style="fill:#4ade80">• place rooms ONLY with right-of / below + size WxH</text><text x="34" y="204" style="fill:#4ade80">• clause order is fixed: align → size → uses</text><text x="34" y="222" style="fill:#4ade80">• doors/windows must sit on a wall between touching rooms</text><text x="34" y="240" style="fill:#4ade80">• every room needs a door path from the entrance</text></g>
+<rect data-s="4" data-e="5" class="pulse" x="200" y="70" width="160" height="80" rx="10" fill="none" stroke="#4ade80" stroke-width="3"/>
+</svg></div>
+<div class="cap" id="cap"></div>
+<div class="ctl"><button id="prev">◀ Back</button><button id="play">▶ Play</button><button id="next">Next ▶</button><button id="restart">↻ Restart</button><div class="dots" id="dots"></div></div></main>
+<script>window.STEPS=[
+["Why source code?","Small local models are bad at geometry arithmetic but fair at writing a compact description. So the model writes ArchLang source, and a real compiler — not the model — checks the geometry."],
+["Brief → intent","The brief is validated and an intent is extracted (room counts, total area). These later act as hard ‘gates’ the result must satisfy."],
+["Build the prompt","The prompt carries the ArchLang grammar, a worked example and strict rules (use only right-of / below, fixed clause order, every room needs a door path…)."],
+["What the prompt demands","The rules steer a small model away from its usual mistakes: only right-of / below, a fixed clause order, doors between touching rooms, and a door path to every room."],
+["The model writes ArchLang","Gemini or Ollama streams the source at temperature 0.2. Here the first draft has a clause in the wrong order and a trailing comment."],
+["Heal locally","Before bothering the model again, cheap deterministic fixes run: strip // comments, reorder room clauses, apply the compiler’s own machine-applicable fixes, drop openings that cannot stand."],
+["Compile → errors go back","Some errors can’t be healed (here a door wider than its wall). The compiler’s message with its line number becomes a correction prompt — attempt 2."],
+["Compiles, but the layout is wrong","Now it compiles, yet lint reports UNREACHABLE: a room with no door path. Structural warnings are blocking, so they go back to the model — attempt 3."],
+["Clean","Attempt 3 has zero blocking issues, and the intent gates (room counts, total area) agree with the brief."],
+["Convert","archlangToPlan turns the compiled result into walls, openings and rooms. The usual compliance checks add advisory warnings but never block."],
+["Keep the best","The best compiling candidate (fewest blocking issues) is kept. The loop stops early on zero blocking issues; after six attempts you get the best candidate or a plain error."],
+["It’s just a normal plan","The result lands in the editor like any hand-drawn plan — and the ArchLang source is kept alongside so it can be reproduced or edited."]
+];window.REFS={"1": "src/services/archlangGenerationService.ts", "2": "src/domain/layout/intent.ts", "3": "src/domain/archlang/prompts.ts", "4": "src/domain/archlang/prompts.ts", "5": "src/services/ai/aiClient.ts", "6": "src/domain/archlang/heal.ts", "7": "src/infra/archlang/compiler.ts", "8": "src/infra/archlang/compiler.ts", "9": "src/domain/layout/intent.ts", "10": "src/domain/archlang/convert.ts", "11": "src/services/archlangGenerationService.ts", "12": "src/domain/archlang/emit.ts"};window.STEP_MS=3800</script><script src="shared.js"></script></body></html>

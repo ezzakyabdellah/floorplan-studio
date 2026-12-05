@@ -1,0 +1,72 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Architecture &amp; data flow · FloorPlan Studio</title><link rel="stylesheet" href="shared.css"></head><body>
+<header><a href="index.html">← All animations</a><h1>Architecture &amp; data flow</h1><p>Follow one “generate a plan with AI” request through every layer and back. Space = play/pause, ←/→ = step.</p></header>
+<main><div class="stage"><svg viewBox="0 0 960 500" role="img" aria-label="Layered architecture with a request travelling through it">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#93a4c3"/></marker></defs>
+<g data-s="0">
+ <rect class="box a" x="16" y="80" width="140" height="290" rx="10"/><text class="big mid" x="86" y="108">Features</text><text class="sub mid" x="86" y="130">React UI</text><text class="sub mid" x="86" y="150">editor · 3D · stairs</text><text class="sub mid" x="86" y="168">AI panel · home</text>
+ <rect class="box g" x="170" y="80" width="140" height="290" rx="10"/><text class="big mid" x="240" y="108">State</text><text class="sub mid" x="240" y="130">Zustand stores</text><text class="sub mid" x="240" y="150">floorPlan · stair · ui</text><text class="sub mid" x="240" y="168">no I/O code</text>
+ <rect class="box y" x="324" y="80" width="140" height="290" rx="10"/><text class="big mid" x="394" y="108">Services</text><text class="sub mid" x="394" y="130">use cases</text><text class="sub mid" x="394" y="150">AI flows · save · import</text><text class="sub mid" x="394" y="168">orchestrate only</text>
+ <rect class="box v" x="478" y="80" width="140" height="290" rx="10"/><text class="big mid" x="548" y="108">Infra / IPC</text><text class="sub mid" x="548" y="130">typed invoke()</text><text class="sub mid" x="548" y="150">zod-parses replies</text><text class="sub mid" x="548" y="168">only door outside</text>
+ <rect class="box r" x="632" y="80" width="140" height="290" rx="10"/><text class="big mid" x="702" y="108">Rust core</text><text class="sub mid" x="702" y="130">commands → services</text><text class="sub mid" x="702" y="150">→ db repositories</text><text class="sub mid" x="702" y="168">SQL · HTTP · keys</text>
+ <rect class="box" x="16" y="392" width="602" height="62" rx="10" style="stroke:#4ade80;stroke-dasharray:6 4"/><text class="big" x="34" y="418">Domain — pure TypeScript</text><text class="sub" x="34" y="440">geometry · compliance · archlang · vision · stairs · production — no React, fetch or storage</text>
+ <rect class="box" x="800" y="80" width="144" height="70" rx="10"/><text class="big mid" x="872" y="108">Gemini / Ollama</text><text class="sub mid" x="872" y="130">AI model</text>
+ <rect class="box" x="800" y="170" width="144" height="70" rx="10"/><text class="big mid" x="872" y="198">OS keyring</text><text class="sub mid" x="872" y="220">Gemini API key</text>
+ <rect class="box" x="800" y="260" width="144" height="110" rx="10"/><text class="big mid" x="872" y="288">SQLite</text><text class="sub mid" x="872" y="310">projects · revisions</text><text class="sub mid" x="872" y="328">settings · ai_log</text>
+ <text class="sub mid" x="480" y="48">Dependencies point inward: features → state → services → infra → Rust. Everything may use domain.</text>
+ <g class="ln" marker-end="url(#ah)"><line x1="156" y1="230" x2="168" y2="230"/><line x1="310" y1="230" x2="322" y2="230"/><line x1="464" y1="230" x2="476" y2="230"/><line x1="618" y1="230" x2="630" y2="230"/><line x1="772" y1="115" x2="798" y2="115"/><line x1="772" y1="205" x2="798" y2="205"/><line x1="772" y1="315" x2="798" y2="315"/></g>
+</g>
+<!-- callouts -->
+<g class="mono" fill="#fbbf24"><text data-s="1" data-e="2" x="86" y="320" class="mid mono">pick a screen</text>
+<text data-s="1" data-e="2" x="394" y="320" class="mid mono">…and a layer</text></g>
+<text data-s="2" data-e="3" x="86" y="320" class="mid mono" style="fill:#38bdf8">click “Generate”</text>
+<text data-s="3" data-e="4" x="394" y="320" class="mid mono" style="fill:#fbbf24">generate…(brief)</text>
+<g data-s="4" data-e="5" class="mono mid" style="fill:#fbbf24"><text x="394" y="300">prompt → call</text><text x="394" y="318">→ parse → check</text><text x="394" y="336">→ retry / fall back</text></g>
+<text data-s="5" data-e="6" x="200" y="380" class="mono" style="fill:#4ade80"></text>
+<text data-s="5" data-e="6" x="394" y="320" class="mid mono" style="fill:#4ade80">build prompt</text>
+<text data-s="6" data-e="7" x="548" y="320" class="mid mono" style="fill:#a78bfa">invoke() call</text>
+<text data-s="8" data-e="9" x="702" y="320" class="mid mono" style="fill:#f87171">keyring → model</text>
+<text data-s="9" data-e="10" x="702" y="320" class="mid mono" style="fill:#f87171">stream + ai_log</text>
+<text data-s="11" data-e="12" x="548" y="320" class="mid mono" style="fill:#a78bfa">zod.parse(reply)</text>
+<text data-s="13" data-e="14" x="394" y="320" class="mid mono" style="fill:#fbbf24">validate / retry</text>
+<text data-s="14" data-e="15" x="240" y="320" class="mid mono" style="fill:#4ade80">importPlan(plan)</text>
+<text data-s="15" x="240" y="320" class="mid mono" style="fill:#4ade80">autosave → save</text>
+<!-- highlights -->
+<rect data-s="8" data-e="10" class="pulse" x="800" y="80" width="144" height="70" rx="10" fill="none" stroke="#38bdf8" stroke-width="3"/>
+<rect data-s="8" data-e="9" class="pulse" x="800" y="170" width="144" height="70" rx="10" fill="none" stroke="#fbbf24" stroke-width="3"/>
+<rect data-s="9" data-e="10" class="pulse" x="800" y="260" width="144" height="110" rx="10" fill="none" stroke="#f87171" stroke-width="3"/>
+<rect data-s="15" class="pulse" x="800" y="260" width="144" height="110" rx="10" fill="none" stroke="#4ade80" stroke-width="3"/>
+<rect data-s="5" data-e="6" class="pulse" x="16" y="392" width="602" height="62" rx="10" fill="none" stroke="#4ade80" stroke-width="3"/>
+<rect data-s="13" data-e="14" class="pulse" x="16" y="392" width="602" height="62" rx="10" fill="none" stroke="#4ade80" stroke-width="3"/>
+<!-- packets -->
+<g data-s="2" data-e="9" data-pos="2:86,230;3:394,230;4:394,230;5:394,423;6:548,230;7:702,230;8:872,115"><circle r="11" class="dot"/></g>
+<g data-s="9" data-e="15" data-pos="9:702,260;11:548,260;13:394,260;14:240,260"><circle r="11" class="dot g"/></g>
+<g data-s="14" data-pos="14:240,260;15:872,315"><circle r="11" class="dot g"/></g>
+<circle cx="660" cy="478" r="7" class="dot"/><text class="sub" x="672" y="482">request</text><circle cx="760" cy="478" r="7" class="dot g"/><text class="sub" x="772" y="482">response / save</text>
+<g data-s="12" data-e="13" class="mono mid" style="fill:#a78bfa"><text x="548" y="215">{ code, message,</text><text x="548" y="233">  retryAfterSeconds }</text><text x="548" y="265" style="fill:#f87171">RATE_LIMITED</text><text x="548" y="283" style="fill:#f87171">TIMEOUT</text><text x="548" y="301" style="fill:#f87171">CONTENT_BLOCKED</text><text x="548" y="319" style="fill:#f87171">NOT_CONFIGURED</text></g>
+<rect data-s="12" data-e="13" class="pulse" x="478" y="80" width="140" height="290" rx="10" fill="none" stroke="#f87171" stroke-width="3"/>
+<g data-s="10" data-e="11" class="mono mid" style="fill:#f87171"><text x="872" y="392">ai_log row</text><text x="872" y="410">ts · operation · provider</text><text x="872" y="428">model · outcome</text></g>
+<rect data-s="10" data-e="11" class="pulse" x="800" y="260" width="144" height="110" rx="10" fill="none" stroke="#f87171" stroke-width="3"/>
+<rect data-s="7" data-e="8" class="pulse" x="632" y="80" width="140" height="290" rx="10" fill="none" stroke="#f87171" stroke-width="3"/>
+<rect data-s="7" data-e="8" class="pulse" x="800" y="170" width="144" height="70" rx="10" fill="none" stroke="#fbbf24" stroke-width="3"/>
+<text data-s="7" data-e="8" class="mono mid" x="702" y="320" style="fill:#f87171">key per request</text>
+<text data-s="7" data-e="8" class="mono mid" x="702" y="340" style="fill:#f87171">env var overrides</text>
+</svg></div>
+<div class="cap" id="cap"></div>
+<div class="ctl"><button id="prev">◀ Back</button><button id="play">▶ Play</button><button id="next">Next ▶</button><button id="restart">↻ Restart</button><div class="dots" id="dots"></div></div></main>
+<script>window.STEPS=[
+["The layers","Each column is a layer that may only talk to the next one. Rust owns persistence, secrets and all network access. TypeScript owns deterministic domain logic and the UI. The green bar is pure domain code that every layer may use."],
+["A user action","The user types a brief and presses Generate. GenerateTab only renders UI — it never imports infra or Tauri, and it holds an AbortController so the run can be cancelled."],
+["Feature → service","The tab calls generateFloorPlanFromArchlang(brief, { signal, onChunk }) directly. Features may call services and stores, but never the outside world."],
+["Service orchestrates","services/ runs the whole use case: build prompt → call model → parse → validate → fall back or retry. This is where every AI flow lives."],
+["Domain builds the prompt","Pure functions (no clock, no randomness, no fetch) build the prompt and later validate the answer. Because they are pure, they are 100% unit-testable."],
+["Typed IPC call","infra/ipc is the only place that may call invoke(). One typed wrapper per Rust command, so a wrong argument is a compile error."],
+["Rust reads the key","The Rust command fetches the Gemini key from the OS keyring on every request — the WebView only ever sees { geminiConfigured: boolean }."],
+["Rust talks to the model","The Rust command reads the Gemini key from the OS keyring (the WebView never sees it) and calls Gemini or a local Ollama server. The CSP only allows ipc: and self from the UI."],
+["Streaming back","Chunks stream over a Tauri Channel. Every output or error is written to the ai_log table; a logging failure never fails the request."],
+["Every call is logged","Each output or error is written to the ai_log table (newest 5,000 rows kept). A logging failure never fails the request."],
+["Trust boundary: zod","Every reply is parsed with zod at the infra boundary. Malformed JSON becomes a typed AppError, never a crash deeper in the app."],
+["Errors are typed too","Failures arrive as { code, message, retryAfterSeconds? } — RATE_LIMITED, TIMEOUT, CONTENT_BLOCKED, NOT_CONFIGURED — and infra turns them into one AppError class, so the UI always shows a clear message."],
+["Domain validation","The AI may only propose parameters or text. Deterministic domain code validates and computes geometry, compliance and quantities — and triggers a retry or fallback if the proposal is invalid."],
+["State updates the UI","The tab hands the validated plan to floorPlanStore.importPlan; every subscriber — 2D canvas, 3D view, compliance panel — re-renders."],
+["Autosave to SQLite","Autosave sends the whole document as JSON through ipc → Rust → repository → SQLite (WAL). updated_at is the optimistic-concurrency token."]
+];window.REFS={"1": "ARCHITECTURE.md", "2": "src/features/ai-assistant/GenerateTab.tsx", "3": "src/services/archlangGenerationService.ts", "4": "src/services/archlangGenerationService.ts", "5": "src/domain/archlang/prompts.ts", "6": "src/infra/ipc/ai.ts", "7": "src-tauri/src/services/secrets.rs", "8": "src-tauri/src/services/ai/router.rs", "9": "src/infra/ipc/channel.ts", "10": "src-tauri/src/services/ai_log.rs", "11": "src/infra/ipc/client.ts", "12": "src-tauri/src/error.rs", "13": "src/domain/floorplan/compliance.ts", "14": "src/state/floorPlanStore.ts", "15": "src/services/autosave.ts"};window.STEP_MS=3600</script><script src="shared.js"></script></body></html>

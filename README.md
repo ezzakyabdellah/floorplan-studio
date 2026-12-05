@@ -56,6 +56,21 @@ file and is never compiled into the installer.
 - **Local project library** — revisions and project state persist in the browser
   storage layer; scene files can be exported and re-imported as JSON.
 
+## How it works (animations)
+
+Self-running, 16:9 animations explain the app's internals. Open [docs/animations/index.html](docs/animations/index.html) in a browser (no build step):
+
+| Animation | Shows |
+| --- | --- |
+| [Architecture & data flow](docs/animations/architecture.html) | One AI request through features, state, services, IPC, Rust and the model, and back |
+| [How components interact](docs/animations/components.html) | Drawing a wall: editor, store, 2D, 3D, compliance, autosave, assistant |
+| [Image to floor plan (ONNX)](docs/animations/onnx.html) | Letterbox, tensor, logits, argmax, segments, sanitize, feet |
+| [AI generation with ArchLang](docs/animations/archlang.html) | Model writes source, the compiler validates, errors loop back |
+| [Stairs to shop drawings](docs/animations/stairs.html) | Step count, geometry, code audit, balusters, BOM, cut optimizer, exports |
+| [2D plan to 3D view](docs/animations/floor3d.html) | Wall intervals, extrusion with openings, furniture, sunny/night |
+
+To record one as a video, open it full-screen (F11) and screen-record at 1920x1080. URL flags: `?once=1` play once, `?speed=1.3` faster, `?cam=0` no zoom, `?ui=1` show step controls. Recorded `.mp4` files are not committed (`docs/animations/video/`).
+
 ## Security & architecture
 
 ### Tauri capability least-privilege

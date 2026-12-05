@@ -1,0 +1,19 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>How FloorPlan Studio works · animations</title><style>
+body{margin:0;background:#0e1320;color:#e6edf8;font:16px/1.5 system-ui,Segoe UI,sans-serif;padding:32px 20px}
+main{max-width:980px;margin:auto}h1{margin:0 0 6px}p{color:#93a4c3;margin:6px 0}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin:18px 0}
+.g a{display:block;background:#172033;border:1px solid #2b3a57;border-radius:12px;padding:16px;color:inherit;text-decoration:none}.g a:hover{border-color:#38bdf8}
+.g b{display:block;font-size:17px;margin-bottom:4px}.g span{color:#93a4c3;font-size:14px}code{background:#172033;padding:2px 6px;border-radius:4px}
+</style></head><body><main>
+<h1>How FloorPlan Studio works</h1>
+<p>Six self-running, 16:9 animations (no buttons) made for screen-recording. Each plays an intro card, the steps, and an outro card, then loops.</p>
+<div class="g">
+<a href="architecture.html"><b>Architecture &amp; data flow</b><span>One AI request through features → state → services → IPC → Rust → model and back.</span></a>
+<a href="components.html"><b>How components interact</b><span>Drawing a wall: editor, store, 2D, 3D, compliance, autosave, assistant.</span></a>
+<a href="onnx.html"><b>Image → floor plan (ONNX)</b><span>Letterbox, tensor, logits, argmax, segments, sanitize, feet.</span></a>
+<a href="archlang.html"><b>AI generation with ArchLang</b><span>Model writes source, compiler validates, errors loop back.</span></a>
+<a href="stairs.html"><b>Stairs → shop drawings</b><span>Step count, geometry, code audit, balusters, BOM, cut optimizer, exports.</span></a>
+<a href="floor3d.html"><b>From 2D plan to 3D view</b><span>Wall intervals, extrusion with openings, furniture, sunny/night.</span></a>
+</div>
+<p><b>Recording:</b> open a page, press F11, and record the window at 1920×1080 (OBS or Win+G). Add <code>?once=1</code> to play once (no loop), <code>?speed=1.3</code> to go faster, <code>?ui=1</code> to show step controls. Keyboard: Space pause, ←/→ step, R restart.</p>
+</main></body></html>
