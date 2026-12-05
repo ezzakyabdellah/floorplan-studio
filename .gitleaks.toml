@@ -1,0 +1,9 @@
+title = "floorplan-studio gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "False positive: 'listUnlinkedInspections' matches the linkedin-client-id rule"
+regexTarget = "line"
+regexes = ['''listUnlinkedInspections''']
