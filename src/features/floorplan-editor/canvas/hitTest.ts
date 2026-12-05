@@ -1,5 +1,5 @@
 import { distance, distanceToSegment, projectPointOnWall, wallLength } from "../../../domain/floorplan/geometry";
-import type { Furniture, Opening, Vec2, Wall } from "../../../domain/floorplan/types";
+import type { Area, Furniture, Opening, Vec2, Wall } from "../../../domain/floorplan/types";
 
 export type WallHandleMode = "start" | "end" | "move";
 
@@ -131,6 +131,32 @@ export function nearestWall(point: Vec2, walls: Wall[]): Wall | null {
     if (d <= wall.thickness / 2 + 0.9 && d < bestDistance) {
       best = wall;
       bestDistance = d;
+    }
+  }
+  return best;
+}
+
+/** Approximate on-screen width of an area name pill (monospace 10px). */
+export const areaPillWidth = (name: string) => name.length * 6.1 + 14;
+
+/**
+ * Finds the area under a world point: room-name pills first (they sit on top), then the smallest zone
+ * containing the point. `scale` is pixels per foot.
+ */
+export function hitTestArea(point: Vec2, areas: Area[], scale: number): Area | null {
+  for (const a of areas) {
+    if (a.type !== "room") continue;
+    if (Math.abs(point.x - a.x) * scale <= areaPillWidth(a.name) / 2 && Math.abs(point.y - a.y) * scale <= 11) return a;
+  }
+  let best: Area | null = null;
+  let bestSize = Infinity;
+  for (const a of areas) {
+    if (a.type !== "zone") continue;
+    if (point.x < a.minX || point.x > a.maxX || point.y < a.minY || point.y > a.maxY) continue;
+    const size = (a.maxX - a.minX) * (a.maxY - a.minY);
+    if (size < bestSize) {
+      best = a;
+      bestSize = size;
     }
   }
   return best;

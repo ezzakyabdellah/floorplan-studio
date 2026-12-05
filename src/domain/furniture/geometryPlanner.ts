@@ -1,7 +1,8 @@
 import type { IdGenerator } from "../shared/ids";
-import type { Furniture, FurnitureKind, Opening, Wall } from "../floorplan/types";
+import type { Area, Furniture, FurnitureKind, Opening, Wall } from "../floorplan/types";
 import { blocksDoorApproach, footprintFitsRoom, overlapsFurniture } from "./placementValidator";
 import {
+  applyRoomNames,
   classifyRooms,
   getDoorTargets,
   rasterizeRooms,
@@ -180,11 +181,12 @@ export function suggestFurnitureLayout(
   walls: Wall[],
   openings: Opening[],
   ids: IdGenerator,
+  areas: readonly Area[] = [],
 ): FurniturePlan {
   if (walls.length === 0) return { rooms: [], furniture: [], cellSize: 0 };
 
   const raster = rasterizeRooms(walls, openings);
-  const classifiedRooms = classifyRooms(raster.rooms, raster.bounds);
+  const classifiedRooms = applyRoomNames(classifyRooms(raster.rooms, raster.bounds), raster.grid, areas);
   return {
     rooms: classifiedRooms,
     furniture: suggestedFurniture(

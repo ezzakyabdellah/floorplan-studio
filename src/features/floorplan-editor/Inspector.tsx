@@ -1,9 +1,11 @@
+import { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
+import { MAX_AREA_NAME_LENGTH, normalizeAreaName } from "../../domain/floorplan/areas";
 import { furnitureCatalogItem } from "../../domain/furniture/catalog";
 import { MAX_FURNITURE_SCALE_FACTOR, MIN_FURNITURE_SCALE_FACTOR } from "../../domain/floorplan/furnitureScale";
 import { wallLength } from "../../domain/floorplan/geometry";
 import { formatFeetLength } from "../../domain/floorplan/units";
-import type { Furniture, Opening, Wall } from "../../domain/floorplan/types";
+import type { Area, Furniture, Opening, Wall } from "../../domain/floorplan/types";
 import { useFloorPlanStore } from "../../state/floorPlanStore";
 import { useSettingsStore } from "../../state/settingsStore";
 import { Button } from "../../shared/ui/Button";
@@ -97,6 +99,42 @@ function FurnitureFields({ item }: { item: Furniture }) {
   );
 }
 
+function AreaFields({ area }: { area: Area }) {
+  const { renameArea, deleteArea } = useFloorPlanStore();
+  const unit = useSettingsStore((s) => s.settings["floorplan.displayUnit"]);
+  const [name, setName] = useState(area.name);
+  useEffect(() => setName(area.name), [area.id, area.name]);
+  const commit = () => {
+    if (normalizeAreaName(name) === "") setName(area.name);
+    else renameArea(area.id, name);
+  };
+  return (
+    <>
+      <h3 className="text-sm font-medium">{area.type === "room" ? "Room name" : "Zone"}</h3>
+      <label className="flex items-center justify-between gap-3 text-xs text-slate-400">
+        Name
+        <input
+          value={name}
+          maxLength={MAX_AREA_NAME_LENGTH}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          className="w-36 rounded border border-line bg-panel-raised px-2 py-1 text-slate-100"
+        />
+      </label>
+      {area.type === "zone" && (
+        <p className="text-[11px] text-slate-500">
+          {formatFeetLength(area.maxX - area.minX, unit)} × {formatFeetLength(area.maxY - area.minY, unit)}
+        </p>
+      )}
+      <Button onClick={() => deleteArea(area.id)}>
+        <Trash2 className="mr-1 inline h-3.5 w-3.5" />
+        {area.type === "room" ? "Clear room name" : "Delete zone"}
+      </Button>
+    </>
+  );
+}
+
 function Summary() {
   const { doc, setFurnitureScaleFactor } = useFloorPlanStore();
   const factor = useSettingsStore((s) => s.settings["floorplan.furnitureScaleFactor"]);
@@ -122,10 +160,11 @@ export function Inspector() {
   const wall = selection?.kind === "wall" ? doc.walls.find((w) => w.id === selection.id) : undefined;
   const opening = selection?.kind === "opening" ? doc.openings.find((o) => o.id === selection.id) : undefined;
   const item = selection?.kind === "furniture" ? (doc.furniture ?? []).find((f) => f.id === selection.id) : undefined;
+  const area = selection?.kind === "area" ? (doc.areas ?? []).find((a) => a.id === selection.id) : undefined;
 
   return (
     <Panel className="w-72 shrink-0 space-y-3 overflow-y-auto rounded-none border-0 border-l">
-      {wall ? <WallFields wall={wall} /> : opening ? <OpeningFields opening={opening} /> : item ? <FurnitureFields item={item} /> : <Summary />}
+      {wall ? <WallFields wall={wall} /> : opening ? <OpeningFields opening={opening} /> : item ? <FurnitureFields item={item} /> : area ? <AreaFields area={area} /> : <Summary />}
     </Panel>
   );
 }

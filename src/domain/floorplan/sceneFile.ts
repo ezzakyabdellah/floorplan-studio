@@ -1,8 +1,10 @@
 import { DomainError } from "../shared/errors";
 import type { IdGenerator } from "../shared/ids";
+import { MIN_ZONE_SIZE_FT, normalizeAreaName } from "./areas";
 import { normalizeFurnitureScaleFactor } from "./furnitureScale";
 import {
   FURNITURE_KINDS,
+  type Area,
   type FloorPlanDoc,
   type Furniture,
   type FurnitureKind,
@@ -38,6 +40,40 @@ export function buildSceneFile(
 
 export function serializeSceneFile(scene: FloorPlanDoc): string {
   return JSON.stringify(scene, null, 2);
+}
+
+const MAX_AREAS = 200;
+
+function sanitizeAreas(value: unknown, newId: IdGenerator): Area[] {
+  if (!Array.isArray(value)) return [];
+  const areas: Area[] = [];
+  const ids = new Set<string>();
+  for (const item of value) {
+    if (areas.length >= MAX_AREAS) break;
+    if (!isRecord(item) || typeof item.name !== "string") continue;
+    const name = normalizeAreaName(item.name);
+    if (!name) continue;
+    const id = typeof item.id === "string" && item.id.length > 0 ? item.id : newId();
+    if (ids.has(id)) continue;
+    if (item.type === "room") {
+      const x = finiteNumber(item.x, Number.NaN);
+      const y = finiteNumber(item.y, Number.NaN);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      ids.add(id);
+      areas.push({ id, type: "room", name, x, y });
+    } else if (item.type === "zone") {
+      const [a, b, c, d] = [item.minX, item.minY, item.maxX, item.maxY].map((v) => finiteNumber(v, Number.NaN));
+      if (![a, b, c, d].every(Number.isFinite)) continue;
+      const minX = Math.min(a, c);
+      const maxX = Math.max(a, c);
+      const minY = Math.min(b, d);
+      const maxY = Math.max(b, d);
+      if (maxX - minX < MIN_ZONE_SIZE_FT || maxY - minY < MIN_ZONE_SIZE_FT) continue;
+      ids.add(id);
+      areas.push({ id, type: "zone", name, minX, minY, maxX, maxY });
+    }
+  }
+  return areas;
 }
 
 /** Lenient import: sanitises, clamps, and skips bad rows. Ids for rows missing one come from `newId`. */
@@ -145,12 +181,15 @@ export function sanitizeScene(parsed: unknown, newId: IdGenerator, options: { al
     }
   }
 
+  const areas = sanitizeAreas(parsed.areas, newId);
+
   return {
     version: 1,
     name: typeof parsed.name === "string" ? parsed.name : "Imported Floor Plan",
     walls,
     openings,
     furniture,
+    ...(areas.length > 0 ? { areas } : {}),
     furnitureScaleFactor: normalizeFurnitureScaleFactor(finiteNumber(parsed.furnitureScaleFactor, 1)),
   };
 }

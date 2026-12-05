@@ -2,13 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import { Eye, EyeOff, Maximize, ZoomIn, ZoomOut } from "lucide-react";
 import { FURNITURE_CATALOG } from "../../../domain/furniture/catalog";
 import { projectPointOnWall, snapPoint } from "../../../domain/floorplan/geometry";
+import { roomAtPoint } from "../../../domain/furniture/roomInference";
 import { formatFeetLength, unitsPerFoot } from "../../../domain/floorplan/units";
-import { DEFAULTS, type FurnitureKind, type Vec2 } from "../../../domain/floorplan/types";
+import { DEFAULTS, type Area, type FurnitureKind, type Vec2 } from "../../../domain/floorplan/types";
 import { useFloorPlanStore } from "../../../state/floorPlanStore";
 import { useSettingsStore } from "../../../state/settingsStore";
 import { cn } from "../../../shared/ui/cn";
+import { AreaNamePopover } from "../AreaNamePopover";
 import { drawScene, type DrawModel } from "./draw";
-import { hitTestFurniture, hitTestFurnitureCorner, hitTestFurnitureRotate, rotationToward, resizeFurnitureFromCorner, hitTestOpening, hitTestWall, hitTestWallHandle, nearestWall, type WallHandleMode } from "./hitTest";
+import { hitTestArea, hitTestFurniture, hitTestFurnitureCorner, hitTestFurnitureRotate, rotationToward, resizeFurnitureFromCorner, hitTestOpening, hitTestWall, hitTestWallHandle, nearestWall, type WallHandleMode } from "./hitTest";
 import { dragWallEndpoint, isTypingTarget, keyAction, snapWallTranslation, wallDrawClick } from "./interaction";
 import { fitView, pan, screenToWorld, wheelZoomFactor, zoomAt, type Size, type View } from "./viewport";
 
@@ -21,11 +23,23 @@ type Drag =
   | { type: "furniture"; pointerId: number; id: string; offsetX: number; offsetY: number }
   | { type: "furniture-rotate"; pointerId: number; id: string }
   | { type: "furniture-resize"; pointerId: number; id: string; corner: { sx: 1 | -1; sy: 1 | -1 }; start: { x: number; y: number; width: number; depth: number; rotation: number } }
+  | { type: "zone"; pointerId: number; start: Vec2; startX: number; startY: number }
   | { type: "wall-endpoint"; pointerId: number; wallId: string; mode: "start" | "end" }
   | { type: "wall-move"; pointerId: number; wallId: string; startX: number; startY: number; x1: number; y1: number; x2: number; y2: number };
 
 type Hover = { wallId: string | null; openingId: string | null; furnitureId: string | null; handle: { wallId: string; mode: WallHandleMode } | null; furnitureCorner?: boolean };
 const NO_HOVER: Hover = { wallId: null, openingId: null, furnitureId: null, handle: null };
+
+/** What the name popover is editing. `screen` is relative to the canvas. */
+type Namer = { screen: Vec2 } & (
+  | { kind: "room"; point: Vec2; guess: string; current: string }
+  | { kind: "zone-new"; a: Vec2; b: Vec2 }
+  | { kind: "area"; area: Area }
+);
+
+const NO_AREAS: Area[] = [];
+/** Pointer travel (px) below which a Name-tool press counts as a click, not a zone drag. */
+const CLICK_SLOP = 6;
 
 const isFurnitureKind = (v: string): v is FurnitureKind => FURNITURE_CATALOG.some((i) => i.kind === v);
 
@@ -49,6 +63,9 @@ export function Canvas2D() {
   const [cursor, setCursor] = useState<Vec2 | null>(null);
   const [spaceDown, setSpaceDown] = useState(false);
   const [hover, setHover] = useState<Hover>(NO_HOVER);
+  const [zoneDraft, setZoneDraft] = useState<{ a: Vec2; b: Vec2 } | null>(null);
+  const [namer, setNamer] = useState<Namer | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [draggingHandle, setDraggingHandle] = useState<DrawModel["draggingHandle"]>(null);
 
   const applyView = useCallback((next: View) => {
@@ -142,10 +159,17 @@ export function Canvas2D() {
     };
   }, []);
 
-  // Changing tool abandons a half-drawn wall.
-  useEffect(() => setDrawStart(null), [activeTool]);
+  // Changing tool abandons a half-drawn wall and any open name editor.
+  useEffect(() => {
+    setDrawStart(null);
+    setNamer(null);
+    setZoneDraft(null);
+    setNotice(null);
+  }, [activeTool]);
 
-  const selectedId = (kind: "wall" | "opening" | "furniture") => (selection?.kind === kind ? selection.id : null);
+  const areas = doc.areas ?? NO_AREAS;
+
+  const selectedId = (kind: "wall" | "opening" | "furniture" | "area") => (selection?.kind === kind ? selection.id : null);
 
   const model = useMemo<DrawModel | null>(
     () =>
@@ -169,9 +193,12 @@ export function Canvas2D() {
             draggingHandle,
             drawStart,
             cursor,
+            areas,
+            selectedAreaId: selectedId("area"),
+            zoneDraft,
           }
         : null,
-    [view, size, unit, doc, showFurniture, activeTool, selection, hover, draggingHandle, drawStart, cursor],
+    [view, size, unit, doc, areas, showFurniture, activeTool, selection, hover, draggingHandle, drawStart, cursor, zoneDraft],
   );
 
   useEffect(() => {
@@ -184,6 +211,31 @@ export function Canvas2D() {
     dragRef.current = null;
     setDraggingHandle(null);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    if (drag.type === "zone") finishNameDrag(drag, e);
+  };
+
+  /** Name tool: a short press names the room under it; a drag proposes a named zone. */
+  const finishNameDrag = (drag: Extract<Drag, { type: "zone" }>, e: PointerEvent<HTMLCanvasElement>) => {
+    setZoneDraft(null);
+    const end = toWorld(e.clientX, e.clientY);
+    const rect = e.currentTarget.getBoundingClientRect();
+    const screen = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    if (!end) return;
+    const moved = Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY);
+    if (moved >= CLICK_SLOP) {
+      setNotice(null);
+      setNamer({ kind: "zone-new", a: drag.start, b: end, screen });
+      return;
+    }
+    const { walls, openings, areas: docAreas } = useFloorPlanStore.getState().doc;
+    const room = roomAtPoint(walls, openings, docAreas ?? [], drag.start.x, drag.start.y);
+    if (!room) {
+      setNamer(null);
+      setNotice("No closed room here. Click inside walls, or drag to draw a zone.");
+      return;
+    }
+    setNotice(null);
+    setNamer({ kind: "room", point: drag.start, guess: room.label, current: room.named ? room.label : "", screen });
   };
 
   const onPointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
@@ -216,6 +268,22 @@ export function Canvas2D() {
     if (s.activeTool === "door" || s.activeTool === "window") {
       const wall = nearestWall(point, walls);
       if (wall) s.addOpening(wall.id, s.activeTool, projectPointOnWall(point, wall).t);
+      return;
+    }
+
+    if (s.activeTool === "label") {
+      setNotice(null);
+      const hit = hitTestArea(point, s.doc.areas ?? [], v.scale);
+      const bounds = canvas.getBoundingClientRect();
+      if (hit) {
+        s.select({ kind: "area", id: hit.id });
+        setNamer({ kind: "area", area: hit, screen: { x: e.clientX - bounds.left, y: e.clientY - bounds.top } });
+        return;
+      }
+      setNamer(null);
+      s.clearSelection();
+      dragRef.current = { type: "zone", pointerId: e.pointerId, start: point, startX: e.clientX, startY: e.clientY };
+      canvas.setPointerCapture(e.pointerId);
       return;
     }
 
@@ -259,6 +327,8 @@ export function Canvas2D() {
     }
     const wall = hitTestWall(point, walls, v.scale);
     if (wall) return s.select({ kind: "wall", id: wall.id });
+    const area = hitTestArea(point, s.doc.areas ?? [], v.scale);
+    if (area) return s.select({ kind: "area", id: area.id });
     s.clearSelection();
   };
 
@@ -288,6 +358,11 @@ export function Canvas2D() {
       }
       return;
     }
+    if (drag?.type === "zone") {
+      if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) >= CLICK_SLOP) setZoneDraft({ a: drag.start, b: point });
+      setCursor(point);
+      return;
+    }
     if (drag?.type === "furniture-rotate") {
       const item = (s.doc.furniture ?? []).find((f) => f.id === drag.id);
       if (item) s.updateFurniture(drag.id, { rotation: rotationToward(item, point, e.shiftKey) }, false);
@@ -308,6 +383,7 @@ export function Canvas2D() {
 
     if (s.activeTool === "wall") return setCursor(snapPoint(point, walls));
     setCursor(point);
+    if (s.activeTool === "label") return;
 
     if (s.activeTool === "door" || s.activeTool === "window") {
       return setHover({ ...NO_HOVER, wallId: nearestWall(point, walls)?.id ?? null });
@@ -363,11 +439,13 @@ export function Canvas2D() {
         ? `Click a wall to place a ${formatFeetLength(DEFAULTS.doorWidth, unit)} door`
         : activeTool === "window"
           ? `Click a wall to place a ${formatFeetLength(DEFAULTS.windowWidth, unit)} window`
-          : "Click a wall, opening or furniture · drag wall handles to resize or move · Delete to remove";
+          : activeTool === "label"
+            ? (notice ?? "Click inside a room to name it · drag to draw a named zone · click a name to edit")
+            : "Click a wall, opening or furniture · drag wall handles to resize or move · Delete to remove";
 
   const cursorClass = spaceDown
     ? "cursor-grab"
-    : activeTool === "wall"
+    : activeTool === "wall" || activeTool === "label"
       ? "cursor-crosshair"
       : activeTool === "select" && (hover.handle || hover.furnitureCorner)
         ? "cursor-move"
@@ -396,6 +474,8 @@ export function Canvas2D() {
           setDrawStart(null);
         }}
       />
+
+      {namer && <NamePopover namer={namer} size={size} onClose={() => setNamer(null)} />}
 
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-3">
         <div className="pointer-events-auto flex items-center gap-0.5 rounded-lg border border-line bg-panel/90 p-0.5 shadow-lg shadow-black/30">
@@ -436,5 +516,69 @@ export function Canvas2D() {
         <span>Scroll to zoom</span>
       </div>
     </div>
+  );
+}
+
+function NamePopover({ namer, size, onClose }: { namer: Namer; size: Size; onClose: () => void }) {
+  const { nameRoomAt, addZone, renameArea, deleteArea } = useFloorPlanStore.getState();
+  const common = { x: namer.screen.x, y: namer.screen.y, bounds: size, onCancel: onClose };
+
+  if (namer.kind === "room") {
+    return (
+      <AreaNamePopover
+        {...common}
+        key={`room-${namer.screen.x}-${namer.screen.y}`}
+        title="Name this room"
+        initial={namer.current}
+        placeholder={namer.guess}
+        onSave={(name) => {
+          nameRoomAt(namer.point, name);
+          onClose();
+        }}
+        onDelete={
+          namer.current
+            ? () => {
+                nameRoomAt(namer.point, "");
+                onClose();
+              }
+            : undefined
+        }
+        deleteLabel="Clear name"
+      />
+    );
+  }
+  if (namer.kind === "zone-new") {
+    return (
+      <AreaNamePopover
+        {...common}
+        key={`zone-${namer.screen.x}-${namer.screen.y}`}
+        title="Name this zone"
+        placeholder="e.g. Dining area"
+        initial=""
+        saveLabel="Add zone"
+        onSave={(name) => {
+          addZone(namer.a, namer.b, name);
+          onClose();
+        }}
+      />
+    );
+  }
+  const { area } = namer;
+  return (
+    <AreaNamePopover
+      {...common}
+      key={area.id}
+      title={area.type === "room" ? "Rename room" : "Rename zone"}
+      initial={area.name}
+      onSave={(name) => {
+        renameArea(area.id, name);
+        onClose();
+      }}
+      onDelete={() => {
+        deleteArea(area.id);
+        onClose();
+      }}
+      deleteLabel={area.type === "room" ? "Clear name" : "Delete zone"}
+    />
   );
 }

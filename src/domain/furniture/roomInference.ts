@@ -1,5 +1,5 @@
 import { distanceToSegment, getSceneBounds, pointAtDistance } from "../floorplan/geometry";
-import type { Opening, Wall } from "../floorplan/types";
+import type { Area, Opening, Wall } from "../floorplan/types";
 
 export type RoomGuess = {
   id: number;
@@ -14,7 +14,14 @@ export type RoomGuess = {
   area: number;
   confidence: number;
   doorCount: number;
+  /** True when the user named this room (so it is never treated as a hallway). */
+  named?: boolean;
+  /** True for a user-drawn zone presented as a room (Room Design only; never produced by `inferFurnitureRooms`). */
+  zone?: boolean;
 };
+
+/** Zone pseudo-rooms get ids from here up, well clear of detected-room ids (which are 0..n-1). */
+export const ZONE_ROOM_ID_BASE = 10000;
 
 export type RoomBounds = Pick<RoomGuess, "minX" | "minY" | "maxX" | "maxY">;
 
@@ -252,14 +259,84 @@ export function classifyRooms(rooms: DetectedRoom[], scene: ReturnType<typeof ge
   });
 }
 
+/** Id of the detected room whose floor cells contain the point, or -1 (wall, outside, or too small to be a room). */
+export function roomIdAtPoint(grid: FloorGrid, x: number, y: number): number {
+  const cx = Math.floor((x - grid.originX) / grid.cellSize);
+  const cy = Math.floor((y - grid.originY) / grid.cellSize);
+  if (cx < 0 || cy < 0 || cx >= grid.columns || cy >= grid.rows) return -1;
+  return grid.roomAt[cy * grid.columns + cx];
+}
+
+/**
+ * Detects rooms and guesses labels. User-given `RoomName`s override the guessed label of the room that contains
+ * their anchor point (and keep that room out of the "circulation" filter via `named`). Zones are not rooms and are ignored here.
+ */
 export function inferFurnitureRooms(
   walls: Wall[],
   openings: Opening[],
+  areas: readonly Area[] = [],
 ): { rooms: RoomGuess[]; cellSize: number } {
-  if (walls.length === 0) return { rooms: [], cellSize: 0 };
+  const { rooms, grid } = inferWithGrid(walls, openings, areas);
+  return { rooms, cellSize: grid?.cellSize ?? 0 };
+}
+
+/** Rooms (with user names applied) plus the floor grid used to resolve points to rooms; grid is null for an empty plan. */
+export function detectRooms(walls: Wall[], openings: Opening[], areas: readonly Area[] = []) {
+  return inferWithGrid(walls, openings, areas);
+}
+
+function inferWithGrid(walls: Wall[], openings: Opening[], areas: readonly Area[]): { rooms: RoomGuess[]; grid: FloorGrid | null } {
+  if (walls.length === 0) return { rooms: [], grid: null };
   const raster = rasterizeRooms(walls, openings);
-  return {
-    rooms: classifyRooms(raster.rooms, raster.bounds),
-    cellSize: raster.grid.cellSize,
-  };
+  const rooms = applyRoomNames(classifyRooms(raster.rooms, raster.bounds), raster.grid, areas);
+  return { rooms, grid: raster.grid };
+}
+
+/** Overrides the guessed label of each room that contains a user `RoomName` anchor. Mutates and returns `rooms`. */
+export function applyRoomNames<T extends RoomGuess>(rooms: T[], grid: FloorGrid, areas: readonly Area[]): T[] {
+  for (const area of areas) {
+    if (area.type !== "room") continue;
+    const room = rooms[roomIdAtPoint(grid, area.x, area.y)];
+    if (room) {
+      room.label = area.name;
+      room.named = true;
+    }
+  }
+  return rooms;
+}
+
+/** The detected room at a point (with user names applied), or null. */
+export function roomAtPoint(walls: Wall[], openings: Opening[], areas: readonly Area[], x: number, y: number): RoomGuess | null {
+  const { rooms, grid } = inferWithGrid(walls, openings, areas);
+  if (!grid) return null;
+  return rooms[roomIdAtPoint(grid, x, y)] ?? null;
+}
+
+/**
+ * Detected rooms followed by one pseudo-room per user zone, for features that work on "a space the user named"
+ * (Room Design). Furnishing and compliance keep using `inferFurnitureRooms`, which never includes zones.
+ */
+export function designSpaces(walls: Wall[], openings: Opening[], areas: readonly Area[] = []): RoomGuess[] {
+  const rooms = inferFurnitureRooms(walls, openings, areas).rooms;
+  const zones: RoomGuess[] = [];
+  for (const a of areas) {
+    if (a.type !== "zone") continue;
+    zones.push({
+      id: ZONE_ROOM_ID_BASE + zones.length,
+      label: a.name,
+      kind: "office",
+      minX: a.minX,
+      minY: a.minY,
+      maxX: a.maxX,
+      maxY: a.maxY,
+      centerX: (a.minX + a.maxX) / 2,
+      centerY: (a.minY + a.maxY) / 2,
+      area: (a.maxX - a.minX) * (a.maxY - a.minY),
+      confidence: 1,
+      doorCount: 0,
+      named: true,
+      zone: true,
+    });
+  }
+  return [...rooms, ...zones];
 }

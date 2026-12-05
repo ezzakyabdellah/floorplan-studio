@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { applySuggestion, type AppliedSuggestion, type LayoutSuggestion } from "../domain/room/advisor";
 import type { WalkthroughStopId } from "../domain/room/walkthrough";
 import { roomStateFromScene, type RoomState } from "../domain/room/roomState";
-import { inferFurnitureRooms } from "../domain/furniture/roomInference";
+import { designSpaces } from "../domain/furniture/roomInference";
 import { suggestRoomLayout } from "../services/roomAdvisorService";
 import { dryRunRoom, loadBackendAvailability, runRoomWalkthrough, type BackendAvailability } from "../services/roomDesignService";
 import type { ImageBackendId } from "../services/hfImageProvider";
@@ -48,8 +48,8 @@ let controller: AbortController | null = null;
 export function currentRoomState(roomId: number | null): RoomState | null {
   const { doc } = useFloorPlanStore.getState();
   try {
-    const { rooms } = inferFurnitureRooms(doc.walls, doc.openings);
-    const room = rooms.find((r) => r.id === roomId) ?? rooms.find((r) => r.kind !== "circulation") ?? rooms[0];
+    const rooms = designSpaces(doc.walls, doc.openings, doc.areas);
+    const room = rooms.find((r) => r.id === roomId) ?? rooms.find((r) => r.kind !== "circulation" || r.named) ?? rooms[0];
     return room ? roomStateFromScene(doc, room.id, rooms) : null;
   } catch {
     return null;

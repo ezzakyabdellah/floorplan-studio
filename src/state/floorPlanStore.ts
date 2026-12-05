@@ -3,6 +3,7 @@ import { createId } from "../domain/shared/ids";
 import { createDefaultScene } from "../domain/floorplan/defaultScene";
 import { normalizeFurnitureScaleFactor, scaleFurnitureByFactor } from "../domain/floorplan/furnitureScale";
 import * as ops from "../domain/floorplan/sceneOps";
+import * as areaOps from "../domain/floorplan/areas";
 import { findLockViolations, lockStructure, type LockViolation, type SceneLock } from "../domain/floorplan/sceneDiff";
 import { isFloorPlanUnit } from "../domain/floorplan/units";
 import type {
@@ -14,13 +15,14 @@ import type {
   FurnitureKind,
   Opening,
   OpeningType,
+  Vec2,
   SceneEnvironment,
   Wall,
 } from "../domain/floorplan/types";
 import { useProjectStore } from "./projectStore";
 import { useSettingsStore } from "./settingsStore";
 
-export type Selection = { kind: "wall" | "opening" | "furniture"; id: string } | null;
+export type Selection = { kind: "wall" | "opening" | "furniture" | "area"; id: string } | null;
 export type Panel = "compliance" | "ai" | null;
 
 const HISTORY_LIMIT = 100;
@@ -62,6 +64,12 @@ type FloorPlanState = {
   updateFurniture: (id: string, patch: Partial<Omit<Furniture, "id">>, record?: boolean) => void;
   deleteFurniture: (id: string) => void;
   setFurniture: (furniture: Furniture[]) => void;
+  /** Names the room containing `point` (blank clears the name). Returns false when the point is not inside a room. */
+  nameRoomAt: (point: Vec2, name: string) => boolean;
+  /** Adds a named zone between two corners; returns its id, or null if the name is blank or the zone too small. */
+  addZone: (a: Vec2, b: Vec2, name: string) => string | null;
+  renameArea: (id: string, name: string) => void;
+  deleteArea: (id: string) => void;
   /** Moves/rotates existing furniture in one undo step (rotation in radians). */
   applyFurniturePoses: (poses: Array<{ id: string; x: number; y: number; rotation: number }>) => void;
   /** Replaces the whole document (undoable), e.g. after importing plan text. */
@@ -210,6 +218,32 @@ export const useFloorPlanStore = create<FloorPlanState>((set, get) => {
       commit(next, sel?.kind === "furniture" && !keep ? { selection: null } : {});
     },
 
+    nameRoomAt: (point, name) => {
+      const before = get().doc;
+      const next = areaOps.setRoomName(before, point, name, createId);
+      if (next === before) return false;
+      commit(next);
+      return true;
+    },
+
+    addZone: (a, b, name) => {
+      const r = areaOps.addZone(get().doc, a, b, name, createId);
+      if (!r.id) return null;
+      commit(r.doc, { selection: { kind: "area", id: r.id } });
+      return r.id;
+    },
+
+    renameArea: (id, name) => {
+      const before = get().doc;
+      const next = areaOps.renameArea(before, id, name);
+      if (next !== before) commit(next);
+    },
+
+    deleteArea: (id) => {
+      const sel = get().selection;
+      commit(areaOps.deleteArea(get().doc, id), sel?.kind === "area" && sel.id === id ? { selection: null } : {});
+    },
+
     applyFurniturePoses: (poses) => {
       if (poses.length === 0) return;
       const doc = poses.reduce((d, p) => ops.updateFurniture(d, p.id, { x: p.x, y: p.y, rotation: p.rotation }), get().doc);
@@ -233,6 +267,7 @@ export const useFloorPlanStore = create<FloorPlanState>((set, get) => {
       if (!selection) return false;
       if (selection.kind === "opening") get().deleteOpening(selection.id);
       else if (selection.kind === "wall") get().deleteWall(selection.id);
+      else if (selection.kind === "area") get().deleteArea(selection.id);
       else get().deleteFurniture(selection.id);
       return true;
     },

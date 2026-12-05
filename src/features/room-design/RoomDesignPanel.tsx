@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { Check, Loader2, Sparkles, Square, Undo2 } from "lucide-react";
 import { renderLayoutSvg } from "../../domain/room/layoutReference";
-import { inferFurnitureRooms } from "../../domain/furniture/roomInference";
+import { designSpaces } from "../../domain/furniture/roomInference";
 import { WALKTHROUGH_STOP_IDS, computeStops } from "../../domain/room/walkthrough";
 import { IMAGE_BACKENDS, previewPrompt } from "../../services/roomDesignService";
 import { currentRoomState, useRoomDesignStore } from "../../state/roomDesignStore";
@@ -24,7 +24,7 @@ export function RoomDesignPanel() {
   const s = useRoomDesignStore();
   const doc = useFloorPlanStore((d) => d.doc);
   const setScreen = useUiStore((u) => u.setScreen);
-  const rooms = useMemo(() => inferFurnitureRooms(doc.walls, doc.openings).rooms.filter((r) => r.kind !== "circulation"), [doc.walls, doc.openings]);
+  const rooms = useMemo(() => designSpaces(doc.walls, doc.openings, doc.areas).filter((r) => r.kind !== "circulation" || r.named), [doc.walls, doc.openings, doc.areas]);
   const state = useMemo(() => currentRoomState(s.roomId), [s.roomId, doc]);
   const frameUrls = useFrameUrls(s.frames);
   const busy = s.busy !== "idle";
@@ -46,7 +46,7 @@ export function RoomDesignPanel() {
         <span className="text-slate-400">Room</span>
         <select className={field} value={state.roomId} onChange={(e) => s.patch({ roomId: Number(e.target.value) })} disabled={busy}>
           {rooms.map((r) => (
-            <option key={r.id} value={r.id}>{r.label}</option>
+            <option key={r.id} value={r.id}>{r.zone ? `${r.label} (zone)` : r.label}</option>
           ))}
         </select>
       </label>

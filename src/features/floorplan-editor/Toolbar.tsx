@@ -1,4 +1,4 @@
-import { DoorOpen, MousePointer2, Redo2, Ruler, ShieldCheck, Sparkles, Square, Undo2 } from "lucide-react";
+import { DoorOpen, MousePointer2, Redo2, Ruler, ShieldCheck, Sparkles, Square, Tag, Undo2 } from "lucide-react";
 import type { ComponentType } from "react";
 import { FLOOR_PLAN_UNIT_OPTIONS } from "../../domain/floorplan/units";
 import type { ActiveTool } from "../../domain/floorplan/types";
@@ -11,6 +11,7 @@ const TOOLS: Array<{ tool: ActiveTool; label: string; Icon: ComponentType<{ clas
   { tool: "wall", label: "Wall", Icon: Ruler },
   { tool: "door", label: "Door", Icon: DoorOpen },
   { tool: "window", label: "Window", Icon: Square },
+  { tool: "label", label: "Name", Icon: Tag },
 ];
 
 const button = "flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition disabled:opacity-40";

@@ -17,11 +17,11 @@ export function FurnishControl() {
 
   const start = async () => {
     if (busy) return;
-    const { walls, openings } = useFloorPlanStore.getState().doc;
+    const { walls, openings, areas } = useFloorPlanStore.getState().doc;
     controller.current = new AbortController();
     setBusy(true);
     setNote(null);
-    const result = await furnish({ walls, openings }, { signal: controller.current.signal });
+    const result = await furnish({ walls, openings, areas }, { signal: controller.current.signal });
     setBusy(false);
     controller.current = null;
     if (!result.ok) {

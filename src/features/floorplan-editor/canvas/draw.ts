@@ -12,13 +12,14 @@ import { formatFeetLength, formatFeetNumber, gridStepFor, unitsPerFoot } from ".
 import {
   DEFAULTS,
   type ActiveTool,
+  type Area,
   type FloorPlanUnit,
   type Furniture,
   type Opening,
   type Vec2,
   type Wall,
 } from "../../../domain/floorplan/types";
-import type { WallHandleMode } from "./hitTest";
+import { areaPillWidth, type WallHandleMode } from "./hitTest";
 import type { Size, View } from "./viewport";
 
 export type DrawModel = {
@@ -40,7 +41,57 @@ export type DrawModel = {
   draggingHandle: { wallId: string; mode: WallHandleMode } | null;
   drawStart: Vec2 | null;
   cursor: Vec2 | null;
+  areas: Area[];
+  selectedAreaId: string | null;
+  /** Rectangle being dragged with the Name tool. */
+  zoneDraft: { a: Vec2; b: Vec2 } | null;
 };
+
+const ZONE = "167, 139, 250";
+
+function zoneRect(toScreen: Screen, a: Vec2, b: Vec2) {
+  const p = toScreen({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) });
+  const q = toScreen({ x: Math.max(a.x, b.x), y: Math.max(a.y, b.y) });
+  return { x: p.x, y: p.y, w: q.x - p.x, h: q.y - p.y };
+}
+
+function drawZones(ctx: CanvasRenderingContext2D, m: DrawModel, toScreen: Screen) {
+  const paint = (r: { x: number; y: number; w: number; h: number }, selected: boolean, draft: boolean) => {
+    ctx.fillStyle = `rgba(${ZONE}, ${selected ? 0.2 : 0.1})`;
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+    ctx.setLineDash(draft || !selected ? [6, 4] : []);
+    ctx.strokeStyle = `rgba(${ZONE}, ${selected || draft ? 0.95 : 0.55})`;
+    ctx.lineWidth = selected ? 1.75 : 1.25;
+    ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w, r.h);
+    ctx.setLineDash([]);
+  };
+  for (const a of m.areas) {
+    if (a.type !== "zone") continue;
+    paint(zoneRect(toScreen, { x: a.minX, y: a.minY }, { x: a.maxX, y: a.maxY }), a.id === m.selectedAreaId, false);
+  }
+  if (m.zoneDraft) paint(zoneRect(toScreen, m.zoneDraft.a, m.zoneDraft.b), false, true);
+}
+
+function drawAreaLabels(ctx: CanvasRenderingContext2D, m: DrawModel, toScreen: Screen) {
+  for (const a of m.areas) {
+    const selected = a.id === m.selectedAreaId;
+    if (a.type === "room") {
+      const p = toScreen(a);
+      pill(ctx, a.name, p.x, p.y, true);
+      if (selected) {
+        const w = areaPillWidth(a.name);
+        roundedRect(ctx, p.x - w / 2 - 3, p.y - 13, w + 6, 26, 8);
+        ctx.strokeStyle = "#bae6fd";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    } else {
+      const p = toScreen({ x: a.minX, y: a.minY });
+      const w = areaPillWidth(a.name);
+      pill(ctx, a.name, p.x + w / 2 + 6, p.y + 16, false);
+    }
+  }
+}
 
 const ACCENT = "#38bdf8";
 const MONO = "ui-monospace, SFMono-Regular, monospace";
@@ -410,9 +461,11 @@ export function drawScene(canvas: HTMLCanvasElement, m: DrawModel): void {
 
   drawBackground(ctx, m);
   drawGrid(ctx, m);
+  drawZones(ctx, m, toScreen);
   drawFurniture(ctx, m, toScreen);
   drawWalls(ctx, m, toScreen);
   drawOpenings(ctx, m, toScreen);
+  drawAreaLabels(ctx, m, toScreen);
   drawWallDraft(ctx, m, toScreen);
   drawOpeningPreview(ctx, m, toScreen);
 

@@ -3,7 +3,7 @@ import { DomainError } from "../shared/errors";
 import { pointAtDistance, wallLength } from "../floorplan/geometry";
 import type { FloorPlanDoc, FurnitureKind, OpeningType } from "../floorplan/types";
 import { furnitureCatalogItem } from "../furniture/catalog";
-import { inferFurnitureRooms, type RoomGuess } from "../furniture/roomInference";
+import { designSpaces, type RoomGuess } from "../furniture/roomInference";
 
 /** Room-level design state. Geometry is in feet; rotation is in degrees (the scene file stores radians). */
 
@@ -57,9 +57,22 @@ function wallTouchesRoom(w: RoomWall, b: RoomBoundsFt): boolean {
   return maxX >= b.minX - tol && minX <= b.maxX + tol && maxY >= b.minY - tol && minY <= b.maxY + tol;
 }
 
-/** Builds the state for one detected room (see `inferFurnitureRooms` for ids). */
+const inBounds = (f: { x: number; y: number }, r: RoomBoundsFt) => f.x >= r.minX && f.x <= r.maxX && f.y >= r.minY && f.y <= r.maxY;
+
+/** The detected room containing the item's center (smallest wins when bounds overlap); null if outside all rooms. Zones are not rooms. */
+function furnitureRoomId(f: { x: number; y: number }, rooms: RoomGuess[]): number | null {
+  let best: RoomGuess | null = null;
+  for (const r of rooms) {
+    if (r.zone) continue;
+    if (f.x < r.minX || f.x > r.maxX || f.y < r.minY || f.y > r.maxY) continue;
+    if (!best || (r.maxX - r.minX) * (r.maxY - r.minY) < (best.maxX - best.minX) * (best.maxY - best.minY)) best = r;
+  }
+  return best ? best.id : null;
+}
+
+/** Builds the state for one detected room or user zone (see `designSpaces` for ids). */
 export function roomStateFromScene(doc: FloorPlanDoc, roomId: number, rooms?: RoomGuess[]): RoomState {
-  const detected = rooms ?? inferFurnitureRooms(doc.walls, doc.openings).rooms;
+  const detected = rooms ?? designSpaces(doc.walls, doc.openings, doc.areas);
   const room = detected.find((r) => r.id === roomId);
   if (!room) throw new DomainError("NOT_FOUND", `Room ${roomId} was not found in the floor plan.`);
   const bounds: RoomBoundsFt = { minX: room.minX, minY: room.minY, maxX: room.maxX, maxY: room.maxY };
@@ -78,7 +91,9 @@ export function roomStateFromScene(doc: FloorPlanDoc, roomId: number, rooms?: Ro
   }
 
   const items: PlacedItem[] = (doc.furniture ?? [])
-    .filter((f) => f.roomId === roomId)
+    // `roomId` is only meaningful for AI-placed items (manual placement stores 0 and never updates it),
+    // so membership is decided by where the item's center actually sits.
+    .filter((f) => (room.zone ? inBounds(f, bounds) : furnitureRoomId(f, detected) === roomId))
     .map((f) => {
       const cat = furnitureCatalogItem(f.kind as FurnitureKind);
       return {
