@@ -11,7 +11,7 @@ import { useSettingsStore } from "../../state/settingsStore";
 import { Button } from "../../shared/ui/Button";
 import { LengthField } from "../../shared/ui/LengthField";
 import { NumberField } from "../../shared/ui/NumberField";
-import { Panel } from "../../shared/ui/Panel";
+import { FurnitureIcon } from "../../shared/ui/FurnitureIcon";
 
 const radToDeg = (r: number) => (r * 180) / Math.PI;
 const degToRad = (d: number) => (d * Math.PI) / 180;
@@ -75,7 +75,10 @@ function FurnitureFields({ item }: { item: Furniture }) {
   const unit = useSettingsStore((s) => s.settings["floorplan.displayUnit"]);
   return (
     <>
-      <h3 className="text-sm font-medium">{furnitureCatalogItem(item.kind).label}</h3>
+      <h3 className="flex items-center gap-2 text-sm font-medium">
+        <FurnitureIcon kind={item.kind} className="h-4 w-4" style={{ color: furnitureCatalogItem(item.kind).color }} />
+        {furnitureCatalogItem(item.kind).label}
+      </h3>
       <p className="text-[11px] text-slate-500">
         {item.roomLabel} · {item.source}
       </p>
@@ -163,8 +166,11 @@ export function Inspector() {
   const area = selection?.kind === "area" ? (doc.areas ?? []).find((a) => a.id === selection.id) : undefined;
 
   return (
-    <Panel className="w-72 shrink-0 space-y-3 overflow-y-auto rounded-none border-0 border-l">
+    <section aria-label="Properties" className="flex min-h-0 flex-1 flex-col border-t border-line">
+      <h3 className="px-3 pt-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">Properties</h3>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
       {wall ? <WallFields wall={wall} /> : opening ? <OpeningFields opening={opening} /> : item ? <FurnitureFields item={item} /> : area ? <AreaFields area={area} /> : <Summary />}
-    </Panel>
+      </div>
+    </section>
   );
 }

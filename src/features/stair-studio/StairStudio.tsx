@@ -1,9 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Calculator, ClipboardCheck, Footprints, History, Box, Ruler, Scissors, type LucideIcon } from "lucide-react";
 import type { LengthUnit } from "../../domain/stairs/types";
 import { useProjectStore } from "../../state/projectStore";
 import { useStairStore } from "../../state/stairStore";
-import { Button } from "../../shared/ui/Button";
 import { Panel } from "../../shared/ui/Panel";
 import { cn } from "../../shared/ui/cn";
 import { RevisionDrawer } from "../home/RevisionDrawer";
@@ -20,6 +19,14 @@ import { RampHelper } from "./RampHelper";
 const StairViewport = lazy(() => import("./viewport/StairViewport").then((m) => ({ default: m.StairViewport })));
 
 type Tab = "calculator" | "model" | "materials" | "drawings" | "inspection";
+
+const TABS: Array<{ id: Tab; label: string; Icon: LucideIcon }> = [
+  { id: "calculator", label: "Calculator", Icon: Calculator },
+  { id: "model", label: "3D model", Icon: Box },
+  { id: "materials", label: "Materials & cuts", Icon: Scissors },
+  { id: "drawings", label: "Shop drawings", Icon: Ruler },
+  { id: "inspection", label: "Safety inspection", Icon: ClipboardCheck },
+];
 
 /** Loads the open stair project into the stair store whenever a project is (re)loaded. */
 export function StairStudio() {
@@ -66,10 +73,15 @@ export function StairStudio() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold text-slate-100">{current.summary.name}</h2>
-          <p className="mt-1 text-[11px] text-slate-500">Changes recalculate geometry immediately.</p>
+      <header className="animate-rise flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-panel px-5 py-4">
+        <div className="flex items-center gap-3">
+          <span className="grid h-10 w-10 place-items-center rounded-lg bg-accent/10 text-accent">
+            <Footprints className="h-5 w-5" />
+          </span>
+          <div>
+            <h1 className="text-lg font-semibold tracking-tight text-slate-100">{current.summary.name}</h1>
+            <p className="text-[11px] text-slate-500">Changes recalculate geometry immediately.</p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div role="group" aria-label="Project type" className="flex rounded-lg border border-line bg-black/20 p-0.5">
@@ -79,7 +91,7 @@ export function StairStudio() {
                 type="button"
                 aria-pressed={projectType === type}
                 onClick={() => setType(type)}
-                className={cn("rounded-md px-3 py-1.5 text-[11px] font-medium capitalize", projectType === type ? "bg-accent/15 text-accent" : "text-slate-400 hover:text-slate-200")}
+                className={cn("rounded-md px-3 py-1.5 text-[11px] font-medium capitalize transition", projectType === type ? "bg-accent/15 text-accent" : "text-slate-400 hover:text-slate-200")}
               >
                 {type}
               </button>
@@ -89,27 +101,39 @@ export function StairStudio() {
             value={displayUnit}
             onChange={(e) => setUnit(e.currentTarget.value as LengthUnit)}
             aria-label="Project units"
-            className="rounded-lg border border-line bg-black/25 px-2 py-1.5 text-[11px] text-slate-200 outline-none"
+            className="rounded-lg border border-line bg-black/25 px-2 py-1.5 text-[11px] text-slate-200 outline-none focus:border-accent"
           >
             <option value="in">Imperial · in</option>
             <option value="mm">Metric · mm</option>
             <option value="cm">Metric · cm</option>
             <option value="m">Metric · m</option>
           </select>
-          <Button onClick={() => setShowRevisions((v) => !v)}>Revisions</Button>
+          <button
+            type="button"
+            aria-pressed={showRevisions}
+            onClick={() => setShowRevisions((v) => !v)}
+            className={cn("flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[11px] transition", showRevisions ? "border-accent bg-accent/10 text-accent" : "border-line text-slate-300 hover:border-slate-500")}
+          >
+            <History className="h-3.5 w-3.5" />
+            Revisions
+          </button>
         </div>
-      </div>
+      </header>
 
-      <div role="tablist" aria-label="Studio sections" className="flex gap-1 border-b border-line">
-        {([["calculator", "Calculator"], ["model", "3D model"], ["materials", "Materials & cuts"], ["drawings", "Shop drawings"], ["inspection", "Safety inspection"]] as const).map(([id, label]) => (
+      <div role="tablist" aria-label="Studio sections" className="flex w-fit flex-wrap gap-1 rounded-xl border border-line bg-panel p-1">
+        {TABS.map(({ id, label, Icon }) => (
           <button
             key={id}
             role="tab"
             type="button"
             aria-selected={tab === id}
             onClick={() => setTab(id)}
-            className={cn("border-b-2 px-3 py-2 text-xs font-medium", tab === id ? "border-accent text-accent" : "border-transparent text-slate-400 hover:text-slate-200")}
+            className={cn(
+              "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition",
+              tab === id ? "bg-accent/15 text-accent" : "text-slate-400 hover:bg-white/5 hover:text-slate-200",
+            )}
           >
+            <Icon className="h-3.5 w-3.5" />
             {label}
           </button>
         ))}
@@ -123,6 +147,7 @@ export function StairStudio() {
       ) : null}
       {saveError ? <p className="text-xs text-red-300">{saveError}</p> : null}
 
+      <div key={tab} className="animate-rise">
       {tab === "inspection" ? (
         <div className="space-y-4">
           <InspectionTab />
@@ -159,6 +184,7 @@ export function StairStudio() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

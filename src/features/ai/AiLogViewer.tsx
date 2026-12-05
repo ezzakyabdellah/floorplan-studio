@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useAiStore } from "../../state/aiStore";
 import { Button } from "../../shared/ui/Button";
-import { Panel } from "../../shared/ui/Panel";
 
 export function AiLogViewer() {
   const { log, error, refreshLog, exportLog } = useAiStore();
@@ -12,9 +11,8 @@ export function AiLogViewer() {
   }, [refreshLog]);
 
   return (
-    <Panel className="max-w-3xl space-y-3">
-      <div className="flex items-center justify-between">
-        <h2 className="text-base font-semibold">AI activity log</h2>
+    <div className="space-y-3">
+      <div className="flex items-center justify-end">
         <div className="flex gap-2">
           <Button onClick={() => void refreshLog()}>Refresh</Button>
           <Button onClick={async () => setExported(await exportLog())}>Export JSONL</Button>
@@ -42,6 +40,6 @@ export function AiLogViewer() {
           ))}
         </ul>
       )}
-    </Panel>
+    </div>
   );
 }

@@ -28,7 +28,6 @@ export function HfTokenField() {
 
   return (
     <section className="space-y-2" aria-label="Hugging Face image generation">
-      <h3 className="text-sm font-medium">Room images (Hugging Face)</h3>
       <p className="text-xs text-slate-400">
         {status?.configured ? `Token set (${status.source}). Model: ${status.model}.` : "Add a Hugging Face access token (any read token works) to generate room images for free with Z-Image-Turbo."}
       </p>
@@ -36,7 +35,7 @@ export function HfTokenField() {
         <input
           type="password"
           autoComplete="off"
-          className="min-w-0 flex-1 rounded border border-slate-600 bg-slate-900 px-2 py-1 text-sm"
+          className="min-w-0 flex-1 rounded border border-line bg-panel-raised px-2.5 py-1.5 focus:border-accent focus:outline-none text-sm"
           placeholder="hf_…"
           aria-label="Hugging Face access token"
           value={value}
