@@ -8,7 +8,7 @@ import { useFloorPlanStore } from "../../../state/floorPlanStore";
 import { useSettingsStore } from "../../../state/settingsStore";
 import { cn } from "../../../shared/ui/cn";
 import { drawScene, type DrawModel } from "./draw";
-import { hitTestFurniture, hitTestOpening, hitTestWall, hitTestWallHandle, nearestWall, type WallHandleMode } from "./hitTest";
+import { hitTestFurniture, hitTestFurnitureCorner, hitTestFurnitureRotate, rotationToward, resizeFurnitureFromCorner, hitTestOpening, hitTestWall, hitTestWallHandle, nearestWall, type WallHandleMode } from "./hitTest";
 import { dragWallEndpoint, isTypingTarget, keyAction, snapWallTranslation, wallDrawClick } from "./interaction";
 import { fitView, pan, screenToWorld, wheelZoomFactor, zoomAt, type Size, type View } from "./viewport";
 
@@ -19,10 +19,12 @@ export { FURNITURE_DRAG_TYPE };
 type Drag =
   | { type: "pan"; pointerId: number; startX: number; startY: number; startView: View }
   | { type: "furniture"; pointerId: number; id: string; offsetX: number; offsetY: number }
+  | { type: "furniture-rotate"; pointerId: number; id: string }
+  | { type: "furniture-resize"; pointerId: number; id: string; corner: { sx: 1 | -1; sy: 1 | -1 }; start: { x: number; y: number; width: number; depth: number; rotation: number } }
   | { type: "wall-endpoint"; pointerId: number; wallId: string; mode: "start" | "end" }
   | { type: "wall-move"; pointerId: number; wallId: string; startX: number; startY: number; x1: number; y1: number; x2: number; y2: number };
 
-type Hover = { wallId: string | null; openingId: string | null; furnitureId: string | null; handle: { wallId: string; mode: WallHandleMode } | null };
+type Hover = { wallId: string | null; openingId: string | null; furnitureId: string | null; handle: { wallId: string; mode: WallHandleMode } | null; furnitureCorner?: boolean };
 const NO_HOVER: Hover = { wallId: null, openingId: null, furnitureId: null, handle: null };
 
 const isFurnitureKind = (v: string): v is FurnitureKind => FURNITURE_CATALOG.some((i) => i.kind === v);
@@ -230,6 +232,21 @@ export function Canvas2D() {
       canvas.setPointerCapture(e.pointerId);
       return;
     }
+    const selectedItem = showFurniture && s.selection?.kind === "furniture" ? items.find((f) => f.id === s.selection?.id) : undefined;
+    if (selectedItem && hitTestFurnitureRotate(point, selectedItem, v.scale)) {
+      s.checkpoint();
+      dragRef.current = { type: "furniture-rotate", pointerId: e.pointerId, id: selectedItem.id };
+      canvas.setPointerCapture(e.pointerId);
+      return;
+    }
+    const corner = hitTestFurnitureCorner(point, selectedItem, v.scale);
+    if (corner && selectedItem) {
+      s.checkpoint();
+      const { x, y, width, depth, rotation } = selectedItem;
+      dragRef.current = { type: "furniture-resize", pointerId: e.pointerId, id: selectedItem.id, corner, start: { x, y, width, depth, rotation } };
+      canvas.setPointerCapture(e.pointerId);
+      return;
+    }
     const opening = hitTestOpening(point, walls, openings);
     if (opening) return s.select({ kind: "opening", id: opening.id });
     const item = showFurniture ? hitTestFurniture(point, items) : null;
@@ -271,6 +288,17 @@ export function Canvas2D() {
       }
       return;
     }
+    if (drag?.type === "furniture-rotate") {
+      const item = (s.doc.furniture ?? []).find((f) => f.id === drag.id);
+      if (item) s.updateFurniture(drag.id, { rotation: rotationToward(item, point, e.shiftKey) }, false);
+      setCursor(point);
+      return;
+    }
+    if (drag?.type === "furniture-resize") {
+      s.updateFurniture(drag.id, resizeFurnitureFromCorner(drag.start, drag.corner, point, e.shiftKey), false);
+      setCursor(point);
+      return;
+    }
     if (drag?.type === "furniture") {
       s.updateFurniture(drag.id, { x: point.x + drag.offsetX, y: point.y + drag.offsetY }, false);
       setCursor(point);
@@ -287,6 +315,8 @@ export function Canvas2D() {
     const selectedWall = s.selection?.kind === "wall" ? walls.find((w) => w.id === s.selection?.id) : undefined;
     const mode = hitTestWallHandle(point, selectedWall, v.scale);
     if (mode && selectedWall) return setHover({ ...NO_HOVER, handle: { wallId: selectedWall.id, mode } });
+    const selItem = showFurniture && s.selection?.kind === "furniture" ? (s.doc.furniture ?? []).find((f) => f.id === s.selection?.id) : undefined;
+    if (selItem && (hitTestFurnitureRotate(point, selItem, v.scale) || hitTestFurnitureCorner(point, selItem, v.scale))) return setHover({ ...NO_HOVER, furnitureId: selItem.id, furnitureCorner: true });
     const item = showFurniture ? hitTestFurniture(point, s.doc.furniture ?? []) : null;
     if (item) return setHover({ ...NO_HOVER, furnitureId: item.id });
     const opening = hitTestOpening(point, walls, openings);
@@ -339,7 +369,7 @@ export function Canvas2D() {
     ? "cursor-grab"
     : activeTool === "wall"
       ? "cursor-crosshair"
-      : activeTool === "select" && hover.handle
+      : activeTool === "select" && (hover.handle || hover.furnitureCorner)
         ? "cursor-move"
         : activeTool === "select" && hover.furnitureId
           ? "cursor-grab"

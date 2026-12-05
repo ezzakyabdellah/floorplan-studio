@@ -162,6 +162,17 @@ function drawFurniture(ctx: CanvasRenderingContext2D, m: DrawModel, toScreen: Sc
       ctx.fillText(catalog.label, 0, 0, w - 8);
     }
     if (selected) {
+      ctx.strokeStyle = ACCENT;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -d / 2);
+      ctx.lineTo(0, -d / 2 - 26);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, -d / 2 - 26, 5, 0, Math.PI * 2);
+      ctx.fillStyle = "#0f1720";
+      ctx.fill();
+      ctx.stroke();
       ctx.fillStyle = ACCENT;
       for (const x of [-w / 2, w / 2]) {
         for (const y of [-d / 2, d / 2]) {
