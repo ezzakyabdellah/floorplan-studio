@@ -4,7 +4,8 @@ import type { RoomState } from "../domain/room/roomState";
 import { createFrameCache } from "../infra/files/walkthroughCache";
 import { createImageProvider, loadHfStatus, type ImageBackendId } from "./hfImageProvider";
 import { loadSecretsStatus } from "./settingsService";
-import { dryRunWalkthrough, generateWalkthrough, type DryRunReport, type FrameCache, type WalkthroughFrame, type WalkthroughResult } from "./walkthroughService";
+import { computeStops, type WalkthroughStopId } from "../domain/room/walkthrough";
+import { dryRunWalkthrough, generateWalkthrough, promptFor, type DryRunReport, type FrameCache, type WalkthroughFrame, type WalkthroughResult } from "./walkthroughService";
 
 export const IMAGE_BACKENDS: Array<{ id: ImageBackendId; label: string; note: string }> = [
   { id: "huggingface", label: "Hugging Face · Z-Image-Turbo", note: "Free (uses your Hugging Face GPU quota). Text only: the layout is described in the prompt, so furniture may drift between views." },
@@ -35,6 +36,10 @@ export type RoomRunConfig = {
   backend: ImageBackendId;
   style: string;
   maxSpendUsd?: number;
+  /** The one view to generate (one image per run). */
+  only?: WalkthroughStopId;
+  refresh?: boolean;
+  previousFrame?: Uint8Array;
   signal?: AbortSignal;
   onFrame?: (frame: WalkthroughFrame) => void;
   onStatus?: (message: string) => void;
@@ -50,10 +55,18 @@ const deps = (state: RoomState, c: RoomRunConfig) => ({
   cache: c.cache ?? createFrameCache(),
   renderReference: c.renderReference ?? renderReferencePng,
   maxSpendUsd: c.maxSpendUsd,
+  only: c.only,
+  refresh: c.refresh,
 });
 
 export const dryRunRoom = (state: RoomState, c: RoomRunConfig): Promise<DryRunReport> => dryRunWalkthrough(state, deps(state, c));
 
 export const runRoomWalkthrough = (state: RoomState, c: RoomRunConfig): Promise<Result<WalkthroughResult>> =>
-  generateWalkthrough(state, { ...deps(state, c), signal: c.signal, onFrame: c.onFrame, onStatus: c.onStatus, sleep: c.sleep });
+  generateWalkthrough(state, { ...deps(state, c), previousFrame: c.previousFrame, signal: c.signal, onFrame: c.onFrame, onStatus: c.onStatus, sleep: c.sleep });
 
+
+/** The exact prompt that would be sent for one view, for display. */
+export function previewPrompt(state: RoomState, backend: ImageBackendId, style: string, stopId: WalkthroughStopId): string {
+  const stop = computeStops(state).find((s) => s.id === stopId);
+  return stop ? promptFor(state, { style, provider: createImageProvider(backend) }, stop) : "";
+}

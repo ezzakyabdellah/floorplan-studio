@@ -46,6 +46,7 @@ export type RoomState = {
 };
 
 const WALL_TOLERANCE = 0.75;
+const OPENING_SLACK = 0.75;
 
 function wallTouchesRoom(w: RoomWall, b: RoomBoundsFt): boolean {
   const tol = WALL_TOLERANCE + w.thickness / 2;
@@ -70,6 +71,9 @@ export function roomStateFromScene(doc: FloorPlanDoc, roomId: number, rooms?: Ro
     if (!wallIds.has(o.wallId)) continue;
     const wall = doc.walls.find((w) => w.id === o.wallId)!;
     const c = pointAtDistance(wall, o.positionOnWall * wallLength(wall));
+    // A long wall can border several rooms: keep only openings that sit on this room's own boundary.
+    const slack = wall.thickness / 2 + OPENING_SLACK;
+    if (c.x < bounds.minX - slack || c.x > bounds.maxX + slack || c.y < bounds.minY - slack || c.y > bounds.maxY + slack) continue;
     openings.push({ id: o.id, type: o.type, wallId: o.wallId, x: c.x, y: c.y, width: o.width });
   }
 

@@ -108,4 +108,41 @@ describe("generateWalkthrough", () => {
     expect(long.ok && long.value.failed?.error.code).toBe("RATE_LIMITED");
     expect(q.generate).toHaveBeenCalledTimes(1);
   });
+
+  it("generates only the requested view, with an earlier frame as the second reference", async () => {
+    const p = provider();
+    const earlier = new Uint8Array([7, 7]);
+    const res = await generateWalkthrough(state(), { style: "", provider: p, renderReference, only: "center_pan", previousFrame: earlier });
+    expect(res.ok && res.value.frames.map((f) => f.stop)).toEqual(["center_pan"]);
+    expect(p.generate).toHaveBeenCalledTimes(1);
+    expect(p.generate.mock.calls[0]![0].references).toEqual([png, earlier]);
+  });
+
+  it("reuses a cached view, and refresh makes a new one", async () => {
+    const p = provider();
+    const cache = memoryCache();
+    await generateWalkthrough(state(), { style: "x", provider: p, cache, renderReference, only: "entrance" });
+    const again = await generateWalkthrough(state(), { style: "x", provider: p, cache, renderReference, only: "entrance" });
+    expect(again.ok && again.value.frames[0]!.cached).toBe(true);
+    expect(p.generate).toHaveBeenCalledTimes(1);
+    const fresh = await generateWalkthrough(state(), { style: "x", provider: p, cache, renderReference, only: "entrance", refresh: true });
+    expect(fresh.ok && fresh.value.frames[0]!.cached).toBe(false);
+    expect(p.generate).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not reuse a cached image when the room changes", async () => {
+    const p = provider();
+    const cache = memoryCache();
+    await generateWalkthrough(state(), { style: "x", provider: p, cache, renderReference, only: "entrance" });
+    const moved = state();
+    moved.items[0]!.x = 12;
+    await generateWalkthrough(moved, { style: "x", provider: p, cache, renderReference, only: "entrance" });
+    expect(p.generate).toHaveBeenCalledTimes(2);
+  });
+
+  it("dry-runs one view: one image to estimate", async () => {
+    const r = await dryRunWalkthrough(state(), { style: "", provider: provider(), renderReference, only: "window_angle" });
+    expect(r.stops.map((x) => x.id)).toEqual(["window_angle"]);
+    expect(r.estimatedCostUsd).toBeCloseTo(0.1);
+  });
 });

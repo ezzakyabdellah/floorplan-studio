@@ -2,7 +2,8 @@ import { useEffect, useMemo } from "react";
 import { Check, Loader2, Sparkles, Square, Undo2 } from "lucide-react";
 import { renderLayoutSvg } from "../../domain/room/layoutReference";
 import { inferFurnitureRooms } from "../../domain/furniture/roomInference";
-import { IMAGE_BACKENDS } from "../../services/roomDesignService";
+import { WALKTHROUGH_STOP_IDS, computeStops } from "../../domain/room/walkthrough";
+import { IMAGE_BACKENDS, previewPrompt } from "../../services/roomDesignService";
 import { currentRoomState, useRoomDesignStore } from "../../state/roomDesignStore";
 import { useFloorPlanStore } from "../../state/floorPlanStore";
 import { useUiStore } from "../../state/uiStore";
@@ -33,6 +34,9 @@ export function RoomDesignPanel() {
   if (!state) {
     return <p className="text-xs text-slate-400">Draw a closed room first. Room Design works on one detected room at a time.</p>;
   }
+  const hasSelectedFrame = s.frames.some((f) => f.stop === s.selectedStop);
+  const stopInfo = computeStops(state).find((c) => c.id === s.selectedStop);
+  const promptText = previewPrompt(state, s.backend, s.style, s.selectedStop);
   const backend = IMAGE_BACKENDS.find((b) => b.id === s.backend)!;
   const configured = s.availability?.[s.backend];
 
@@ -122,17 +126,42 @@ export function RoomDesignPanel() {
           <span className="text-slate-400">Max spend (USD estimate). Leave empty for no limit</span>
           <input className={field} inputMode="decimal" value={s.maxSpend} onChange={(e) => s.patch({ maxSpend: e.target.value })} disabled={busy} aria-label="Max spend in USD" placeholder="no limit" />
         </label>
+        <fieldset className="space-y-1">
+          <legend className="text-slate-400">View (one image per run)</legend>
+          <div className="grid grid-cols-2 gap-1.5">
+            {WALKTHROUGH_STOP_IDS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                disabled={busy}
+                aria-pressed={s.selectedStop === id}
+                onClick={() => s.patch({ selectedStop: id })}
+                className={`rounded border px-2 py-1 text-left ${s.selectedStop === id ? "border-accent text-accent" : "border-line text-slate-300 hover:border-slate-500"}`}
+              >
+                {id.replace("_", " ")}
+                {s.frames.some((f) => f.stop === id) ? " ✓" : ""}
+              </button>
+            ))}
+          </div>
+          <p className="text-[11px] text-slate-500">{stopInfo?.framing}</p>
+        </fieldset>
         <div className="flex gap-2">
           <Button onClick={() => void s.dryRun()} disabled={busy} className="flex-1">{s.busy === "checking" ? "Checking…" : "Dry run"}</Button>
           {s.busy === "generating" ? (
             <Button onClick={s.cancel} className="flex flex-1 items-center justify-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin" />Cancel</Button>
           ) : (
-            <Button onClick={() => void s.run()} disabled={busy || !configured} className="flex-1">Generate views</Button>
+            <Button onClick={() => void s.run(hasSelectedFrame)} disabled={busy || !configured} className="flex-1">
+              {hasSelectedFrame ? "Regenerate this view" : "Generate this view"}
+            </Button>
           )}
         </div>
+        <details className="rounded border border-line p-2">
+          <summary className="cursor-pointer text-slate-400">Show prompt</summary>
+          <pre className="mt-2 whitespace-pre-wrap wrap-break-word text-[11px] text-slate-300">{promptText}</pre>
+        </details>
         {s.report ? (
           <div role="status" className={s.report.ok ? "text-slate-300" : "text-red-300"}>
-            <p>{s.report.ok ? `Ready: ${s.report.uncachedViews} of ${s.report.stops.length} views to generate, about $${s.report.estimatedCostUsd.toFixed(3)}.` : "Not ready:"}</p>
+            <p>{s.report.ok ? `Ready: ${s.report.uncachedViews === 0 ? "this view is already generated (Regenerate makes a new one)" : "1 image to generate"}, about $${s.report.estimatedCostUsd.toFixed(3)}.` : "Not ready:"}</p>
             {s.report.issues.map((i) => <p key={i}>• {i}</p>)}
           </div>
         ) : null}
