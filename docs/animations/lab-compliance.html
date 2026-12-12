@@ -1,0 +1,280 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Compliance Lab · FloorPlan Studio</title><link rel="stylesheet" href="hud.css">
+<style>
+#left{display:grid;grid-template-rows:auto auto auto 1fr auto 0.9fr auto}
+#codes{padding:.2cqh .8cqw;display:grid;gap:.15cqh;align-content:start;min-height:0}
+.cd{display:grid;grid-template-columns:1cqw 1fr auto;gap:.5cqw;align-items:center;font-size:.74cqw;letter-spacing:.04em;color:#9aa4b0;padding:.32cqh .3cqw;border:1px solid transparent;transition:all .3s}
+.cd i{width:.6cqw;height:.6cqw;border-radius:50%;background:var(--dim);display:block}
+.cd.pass i{background:var(--amb);box-shadow:0 0 .5cqw var(--amb)}.cd.fail i{background:var(--red);box-shadow:0 0 .6cqw var(--red)}
+.cd.fail{border-color:rgba(255,59,92,.5);background:var(--redd);color:#fff}.cd.pass{color:#e6ebf0}
+.cd b{font-weight:400;font-size:.58cqw;color:var(--dim)}.cd.pass b{color:var(--amb)}.cd.fail b{color:var(--red)}
+.cd .m{grid-column:2/4;font-size:.56cqw;color:var(--dim);display:none}.cd.fail .m{display:block;color:rgba(255,200,210,.8)}
+.cap2{display:flex;justify-content:space-between;font-size:.58cqw;color:var(--dim);letter-spacing:.12em;padding:.5cqh .8cqw .2cqh;text-transform:uppercase}
+.critic{font-size:.68cqw;color:var(--mut);padding:.6cqh .8cqw .8cqh;letter-spacing:.06em}.critic b{color:#cfd6de;font-weight:400}.critic span{color:var(--red)}
+#rad{min-height:0}
+</style></head><body>
+<div id="hud">
+  <div id="top">
+    <div class="logo"><div class="ic" id="logo"></div><div><h1 class="disp">FloorPlan Studio <b>//</b> Compliance Lab</h1>
+      <div class="meta"><span class="live">LIVE</span> · rule sweep + ai repair · <span id="date"></span></div></div></div>
+    <canvas id="tsp"></canvas>
+    <div class="kpis">
+      <div class="kpi"><div class="l">Plans checked <span class="tag a">RULES</span></div><div class="v"><span id="kPlans">0</span><small> / 24</small></div><canvas id="cPlans"></canvas></div>
+      <div class="kpi"><div class="l">Checks run</div><div class="v a" id="kChecks">0</div><canvas id="cChecks"></canvas></div>
+      <div class="kpi"><div class="l">Repaired</div><div class="v g" id="kRep">0%</div><canvas id="cRep"></canvas></div>
+      <div class="kpi"><div class="l">Fails caught <span class="tag r">blocking</span></div><div class="v r" id="kFail">0</div><canvas id="cFail"></canvas></div>
+    </div>
+  </div>
+
+  <div id="chips"></div>
+
+  <div id="main">
+    <div class="pn" id="left">
+      <div class="ph">Compliance codes · domain rules <span class="r"><span class="tag">9 codes</span></span></div>
+      <div class="tabs" id="tabs"><span>01 egress</span><span>02 connectivity</span><span>03 reachability</span></div>
+      <div class="sub">stable machine-readable codes · keyed into ai repair prompts</div>
+      <div id="codes"></div>
+      <div class="cap2"><span>rule radar</span><span id="radState">idle</span></div>
+      <div id="rad" class="cw"><canvas id="radar"></canvas></div>
+      <div class="critic"><b>COMMON FAILS:</b> <span>door under 32 in</span> · room with no door path · wall touching nothing</div>
+    </div>
+
+    <div class="pn" id="net">
+      <div class="ph">Plan sweep · room graph · <span id="planName">plan #1</span>
+        <span class="r"><span class="blink">●</span> sweep active <i>·</i> <span id="stageName">ROOM GRAPH</span></span></div>
+      <div class="sub">rooms from enclosed walls · doors are graph edges · flood from the entrance · 32 in clear width</div>
+      <div id="netc" class="cw"><canvas id="pl"></canvas>
+        <div class="co" id="co1" style="left:3%;top:3%"><div class="t"><b>01</b>Egress <em id="co1m">…</em></div><div class="s"><span id="co1a">doors 0</span><span class="a" id="co1s">WAITING</span></div></div>
+        <div class="co" id="co2" style="right:3%;top:3%"><div class="t"><b>02</b>Connectivity <em id="co2m">…</em></div><div class="s"><span id="co2a">walls 0</span><span class="a" id="co2s">WAITING</span></div></div>
+        <div class="co" id="co3" style="left:3%;bottom:3%"><div class="t"><b>03</b>Reachability <em id="co3m">…</em></div><div class="s"><span id="co3a">rooms 0</span><span class="a" id="co3s">WAITING</span></div></div>
+        <div class="co r" id="co4" style="right:3%;bottom:3%"><div class="t"><b>04</b>Repair loop</div><div class="s"><span id="co4a">CODES → PROMPT</span><span class="r" id="co4s">ARMED</span></div></div>
+      </div>
+      <div class="foot"><span><i class="d"></i><span id="fR">ROOMS 0</span></span><span><i class="d"></i><span id="fD">DOORS 0</span></span>
+        <span><i class="d r"></i><span id="fF">FAILS 0</span></span><span><i class="d m"></i><span id="fX">FIXED 0</span></span><span class="rt" id="fG">STAGE 1 / 7</span></div>
+      <div class="prog"><i id="fProg" style="width:0"></i></div>
+    </div>
+
+    <div class="pn" id="log">
+      <div class="ph">Inspector crew // checks &amp; repair log</div>
+      <div id="logl"><div id="logi"></div></div>
+      <div class="ddb"><div class="h">OPEN ISSUES: <b id="oNow" style="color:#fff">0</b><span id="oMsg">CLEAR</span></div><canvas id="cOpen"></canvas></div>
+    </div>
+  </div>
+
+  <div id="bot"><span class="me">FloorPlan Studio</span><span>demo run · procedural plans · simulated data</span><a href="index.html">← all animations</a>
+    <span class="rt">rules: egress · connectivity · reachability · advisory · codes drive ai repair</span></div>
+</div>
+
+<script src="hud.js"></script>
+<script>
+const H = HUD, { $, set, rnd, rr, ri, pick, fmt, lerp, clamp } = H;
+$("#logo").innerHTML = H.LOGO;
+const STAGES = [["Room graph", 1.6], ["Egress", 2.0], ["Connectivity", 1.8], ["Reach", 2.8], ["Repair", 2.6], ["Re-check", 2.4], ["Pass", 1.4]];
+const HOLD = 1.8, PLANS = 24;
+$("#chips").innerHTML = STAGES.map((s, i) => `<div class="chip" id="ch${i}"><div class="h"><span>${String(i + 1).padStart(2, "0")}</span><span class="st">QUEUED</span></div><div class="n disp">${s[0]}</div><div class="pb"><i></i></div></div>`).join("");
+// Codes and meanings as defined in src/domain/floorplan/compliance.ts
+const CODES = [
+  ["EGRESS_OK", "Every door meets the 32 in minimum clear width.", 1], ["EGRESS_NO_DOORS", "The plan has no doors, so egress cannot be verified.", 1],
+  ["EGRESS_DOOR_NARROW", "A door is narrower than 32 in.", 1], ["CONNECTIVITY_OK", "Every wall meets another wall.", 2],
+  ["CONNECTIVITY_NO_WALLS", "The plan has no walls yet.", 2], ["WALL_ISOLATED", "A wall touches no other wall at either end.", 2],
+  ["REACH_OK", "Every enclosed room is reachable by doors from an entrance.", 3], ["REACH_NO_ENTRANCE", "Rooms exist but no door leads in from outside.", 3],
+  ["REACH_ROOM_UNREACHABLE", "A room has no door path from the entrance.", 3]];
+$("#codes").innerHTML = CODES.map((c, i) => `<div class="cd" id="cd${i}"><i></i><span>${c[0]}</span><b>—</b><span class="m">${c[1]}</span></div>`).join("");
+const codeSet = (name, state) => { const i = CODES.findIndex((c) => c[0] === name), el = $("#cd" + i); el.className = "cd " + (state || ""); el.querySelector("b").textContent = state === "pass" ? "PASS" : state === "fail" ? "FAIL" : "—"; };
+const radar = H.Radar($("#radar"), ["EGRESS", "WALL JOINS", "REACH", "ENTRANCE", "DOOR WIDTH", "ROOMS"]);
+H.frame((dt, t) => radar.draw(dt, t));
+
+/* ---------- procedural plan: rooms in two rows, doors on a spanning tree ---------- */
+const NAMES = ["LIVING", "KITCHEN", "BED 1", "BED 2", "BATH", "STUDY", "HALL"];
+let plan;
+function genPlan(n) {
+  const V = 0.68, rows = [rr(0.38, 0.55) * V], rooms = [];
+  const ys = [0, rows[0], V];
+  for (let r = 0; r < 2; r++) { const k = ri(2, 3); let xs = [0]; for (let i = 1; i < k; i++) xs.push(rr((i - 0.3) / k, (i + 0.3) / k)); xs.push(1); for (let i = 0; i < k; i++) rooms.push({ x0: xs[i], x1: xs[i + 1], y0: ys[r], y1: ys[r + 1], row: r }); }
+  const nm = NAMES.slice().sort(() => rnd() - 0.5); rooms.forEach((rm, i) => { rm.name = nm[i]; rm.cx = (rm.x0 + rm.x1) / 2; rm.cy = (rm.y0 + rm.y1) / 2; rm.reach = 0; });
+  // adjacency across the row boundary and within a row
+  const adj = [];
+  rooms.forEach((a, i) => rooms.forEach((b, j) => {
+    if (j <= i) return;
+    if (a.row === b.row && Math.abs(a.x1 - b.x0) < 1e-6) adj.push([i, j, a.x1, a.y0, a.x1, a.y1, "v"]);
+    if (a.row !== b.row) { const lo = Math.max(a.x0, b.x0), hi = Math.min(a.x1, b.x1); if (hi - lo > 0.1) adj.push([i, j, lo, rows[0], hi, rows[0], "h"]); }
+  }));
+  const ent = rooms.findIndex((r) => r.row === 1 && r.x0 < 0.5 && r.x1 > 0.5);
+  // spanning tree from entrance room
+  const seen = new Set([ent]), doors = [], q = [ent];
+  while (q.length) { const c = q.shift(); adj.filter((e) => (e[0] === c && !seen.has(e[1])) || (e[1] === c && !seen.has(e[0]))).sort(() => rnd() - 0.5).forEach((e) => { const o = e[0] === c ? e[1] : e[0]; if (seen.has(o)) return; seen.add(o); q.push(o); const t = rr(0.35, 0.65); doors.push({ a: e[0], b: e[1], u: lerp(e[2], e[4], t), v: lerp(e[3], e[5], t), dir: e[6], w: ri(32, 36) }); }); }
+  // inject three faults: a narrow door, a missing door (unreachable room), an isolated wall
+  const narrow = pick(doors.filter((d) => d.a !== ent && d.b !== ent).length ? doors.filter((d) => d.a !== ent && d.b !== ent) : doors); narrow.w = ri(26, 29); narrow.narrow = true;
+  const degree = (i) => doors.filter((d) => d.a === i || d.b === i).length;
+  const leafIdx = doors.findIndex((d) => !d.narrow && ((degree(d.a) === 1 && d.a !== ent) || (degree(d.b) === 1 && d.b !== ent)));
+  let missing = null;
+  if (leafIdx >= 0) { missing = doors.splice(leafIdx, 1)[0]; missing.w = 34; }
+  const host = rooms[ri(0, rooms.length - 1)], iw = { u0: host.x0 + (host.x1 - host.x0) * 0.3, v0: host.cy, u1: host.x0 + (host.x1 - host.x0) * 0.55, v1: host.cy };
+  const entry = { u: rooms[ent].cx, v: V, w: 36 };
+  // walls for the connectivity sweep: each room edge, endpoints joined
+  const walls = []; rooms.forEach((r) => walls.push([r.x0, r.y0, r.x1, r.y0], [r.x1, r.y0, r.x1, r.y1], [r.x1, r.y1, r.x0, r.y1], [r.x0, r.y1, r.x0, r.y0]));
+  return { n, V, rooms, doors, missing, narrow, iw, entry, ent, walls, fixedIW: false };
+}
+
+/* ---------- renderer: tilted table with extruded walls ---------- */
+let stage = 0, sT = 0, holdT = 0, cx, cy, S, yaw = 0, tilt = 0.82;
+function P(u, v, lift = 0) {
+  const X = u - 0.5, Z = 0.34 - v, Y = -lift;
+  const ca = Math.cos(yaw), sa = Math.sin(yaw), cb = Math.cos(tilt), sb = Math.sin(tilt);
+  const x1 = X * ca + Z * sa, z1 = -X * sa + Z * ca, y1 = Y * cb - z1 * sb, z2 = Y * sb + z1 * cb, k = 3 / (3 + z2);
+  return [cx + x1 * S * k, cy + y1 * S * k, k];
+}
+const prog = () => stage >= STAGES.length ? 1 : clamp(sT / STAGES[stage][1], 0, 1);
+const done = (i) => stage > i, at = (i) => stage === i;
+const flags = [];
+const WH = 0.05;
+function wall(x, a, b, c, d, col, al) {
+  const p1 = P(a, b), p2 = P(c, d), q1 = P(a, b, WH), q2 = P(c, d, WH);
+  x.fillStyle = `rgba(${col},${al * 0.16})`; x.beginPath(); x.moveTo(p1[0], p1[1]); x.lineTo(p2[0], p2[1]); x.lineTo(q2[0], q2[1]); x.lineTo(q1[0], q1[1]); x.closePath(); x.fill();
+  x.strokeStyle = `rgba(${col},${al * 0.35})`; x.lineWidth = 1; x.beginPath(); x.moveTo(p1[0], p1[1]); x.lineTo(p2[0], p2[1]); x.stroke();
+  x.strokeStyle = `rgba(${col},${al})`; x.lineWidth = 1.8; x.beginPath(); x.moveTo(q1[0], q1[1]); x.lineTo(q2[0], q2[1]); x.stroke();
+}
+H.frame((dt, t) => {
+  if (!plan) return;
+  const { x, w, h } = H.fit($("#pl")); x.clearRect(0, 0, w, h);
+  cx = w * 0.5; cy = h * 0.53; S = Math.min(w * 0.7, h * 1.12); yaw = Math.sin(t * 0.11) * 0.28;
+  const g = x.createRadialGradient(cx, cy, 0, cx, cy, S * 0.7); g.addColorStop(0, "rgba(255,176,0,.09)"); g.addColorStop(1, "rgba(255,176,0,0)"); x.fillStyle = g; x.fillRect(0, 0, w, h);
+  const V = plan.V;
+  // floor grid
+  x.strokeStyle = "rgba(255,194,26,.06)"; x.lineWidth = 1;
+  for (let i = -2; i <= 12; i++) { const a = P(i / 10, -0.15), b = P(i / 10, V + 0.15); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); }
+  for (let j = -2; j <= 9; j++) { const a = P(-0.2, j / 10), b = P(1.2, j / 10); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); }
+  // room fills (reach flood)
+  plan.rooms.forEach((r, i) => {
+    const a = P(r.x0, r.y0), b = P(r.x1, r.y0), c = P(r.x1, r.y1), d = P(r.x0, r.y1);
+    x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.lineTo(c[0], c[1]); x.lineTo(d[0], d[1]); x.closePath();
+    if (r.reach > 0) { x.fillStyle = `rgba(255,194,26,${0.05 + 0.16 * Math.min(1, r.reach)})`; x.fill(); }
+    if (r.bad) { x.fillStyle = `rgba(255,59,92,${0.16 + 0.08 * Math.sin(t * 6)})`; x.fill(); }
+    const p = P(r.cx, r.cy); x.fillStyle = r.bad ? "#ff8095" : "#8a95a2"; x.font = `${Math.max(9, S * 0.019)}px Consolas`; x.textAlign = "center"; x.fillText(r.name, p[0], p[1] + S * 0.04);
+  });
+  // walls
+  plan.walls.forEach((wl) => wall(x, ...wl, "255,194,26", 0.85));
+  if (!plan.fixedIW) wall(x, plan.iw.u0, plan.iw.v0, plan.iw.u1, plan.iw.v1, done(1) ? "255,59,92" : "255,194,26", 0.9);
+  // doors (gaps with swing)
+  const drawDoor = (d, add) => {
+    const half = (d.w / 36) * 0.03, [a, b] = d.dir === "v" ? [[d.u, d.v - half], [d.u, d.v + half]] : [[d.u - half, d.v], [d.u + half, d.v]];
+    const p1 = P(...a), p2 = P(...b), bad = d.narrow && done(1) && !d.fixed;
+    x.strokeStyle = "#06090d"; x.lineWidth = 5; x.beginPath(); x.moveTo(p1[0], p1[1]); x.lineTo(p2[0], p2[1]); x.stroke();
+    const q1 = P(a[0], a[1], WH), q2 = P(b[0], b[1], WH); x.lineWidth = 5; x.beginPath(); x.moveTo(q1[0], q1[1]); x.lineTo(q2[0], q2[1]); x.stroke();
+    x.strokeStyle = bad ? H.RED : add ? `rgba(54,226,125,${add})` : H.GRN; x.lineWidth = 2; x.beginPath(); x.moveTo(p1[0], p1[1]); x.lineTo(p2[0], p2[1]); x.stroke();
+    if (at(1) || bad || d.fixed) { const m = P(d.u, d.v, WH * 1.6); x.fillStyle = bad ? H.RED : "#cfe9d8"; x.font = `${Math.max(9, S * 0.017)}px Consolas`; x.textAlign = "center"; x.fillText(`${d.w} in`, m[0], m[1]); }
+  };
+  plan.doors.forEach((d) => drawDoor(d));
+  if (plan.missing && plan.missing.added) drawDoor(plan.missing, Math.min(1, plan.missing.added));
+  drawDoor({ u: plan.entry.u, v: V, w: 36, dir: "h" });
+  const ep = P(plan.entry.u, V + 0.09); x.fillStyle = H.AMB; x.font = `700 ${Math.max(9, S * 0.018)}px Consolas`; x.textAlign = "center"; x.fillText("ENTRANCE ▲", ep[0], ep[1]);
+  // room graph overlay (lifted)
+  if (done(0) || at(0)) {
+    const a0 = at(0) ? prog() : 1, L = 0.16;
+    const edges = plan.doors.concat(plan.missing && plan.missing.added ? [plan.missing] : []);
+    x.globalAlpha = a0;
+    edges.forEach((d) => { const A = plan.rooms[d.a], B = plan.rooms[d.b], p = P(A.cx, A.cy, L), q = P(B.cx, B.cy, L), m = P(d.u, d.v, L);
+      x.strokeStyle = d.narrow && !d.fixed && done(1) ? "rgba(255,59,92,.8)" : "rgba(255,220,120,.6)"; x.lineWidth = 1.2; x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(m[0], m[1]); x.lineTo(q[0], q[1]); x.stroke(); });
+    plan.rooms.forEach((r, i) => { const p = P(r.cx, r.cy, L), base = P(r.cx, r.cy); x.strokeStyle = "rgba(255,194,26,.25)"; x.setLineDash([2, 3]); x.beginPath(); x.moveTo(base[0], base[1]); x.lineTo(p[0], p[1]); x.stroke(); x.setLineDash([]);
+      x.fillStyle = r.bad ? H.RED : r.reach >= 1 ? "#ffd75a" : "rgba(255,194,26,.6)"; x.beginPath(); x.arc(p[0], p[1], i === plan.ent ? 6 : 4.2, 0, 7); x.fill();
+      if (r.reach > 0 && r.reach < 1) { x.strokeStyle = `rgba(255,230,150,${1 - r.reach})`; x.beginPath(); x.arc(p[0], p[1], 4 + r.reach * 18, 0, 7); x.stroke(); } });
+    x.globalAlpha = 1;
+  }
+  // connectivity sweep: endpoint dots
+  if (at(2) || at(5)) { const n = Math.floor(plan.walls.length * prog()); x.fillStyle = H.GRN; plan.walls.slice(0, n).forEach((wl) => { [P(wl[0], wl[1], WH), P(wl[2], wl[3], WH)].forEach((p) => x.fillRect(p[0] - 2, p[1] - 2, 4, 4)); }); }
+  // leader lines
+  const cr = $("#pl").getBoundingClientRect();
+  const nd = plan.narrow, ur = plan.rooms.find((r) => r.bad) || plan.rooms[0];
+  [["#co1", P(nd.u, nd.v, WH)], ["#co2", P(plan.iw.u0, plan.iw.v0, WH)], ["#co3", P(ur.cx, ur.cy)], ["#co4", P(plan.entry.u, V)]].forEach(([id, p], i) => {
+    const r = $(id).getBoundingClientRect(), above = r.bottom - cr.top < p[1], ax = clamp(p[0], r.left - cr.left + 10, r.right - cr.left - 10), ay = above ? r.bottom - cr.top : r.top - cr.top;
+    x.strokeStyle = i === 3 ? H.RED : H.AMB; x.globalAlpha = .6; x.lineWidth = 1; x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(ax, p[1] + (ay - p[1]) * .35); x.lineTo(ax, ay); x.stroke(); x.fillStyle = x.strokeStyle; x.fillRect(ax - 2.5, ay - 2.5, 5, 5); x.globalAlpha = 1;
+  });
+  // flags
+  x.font = `${Math.max(9, S * 0.017)}px Consolas`; x.textAlign = "left"; x.textBaseline = "middle";
+  for (let k = flags.length - 1; k >= 0; k--) {
+    const f = flags[k]; f.t += dt; if (f.t > f.ttl) { flags.splice(k, 1); continue; }
+    const p = P(f.u, f.v, WH), fx = p[0] + 26, fy = p[1] - 22, tw = x.measureText(f.text).width + 12;
+    x.globalAlpha = Math.min(1, f.t * 4, (f.ttl - f.t) * 2); x.strokeStyle = f.ok ? H.GRN : H.RED; x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(fx, fy); x.stroke();
+    x.fillStyle = f.ok ? "rgba(54,226,125,.9)" : "rgba(255,59,92,.9)"; x.fillRect(fx, fy - 8, tw, 16); x.fillStyle = f.ok ? "#04140a" : "#fff"; x.fillText(f.text, fx + 6, fy + 1); x.globalAlpha = 1;
+  }
+  x.textBaseline = "alphabetic";
+  // PASS stamp
+  if (at(6) || stage >= STAGES.length) { const a = at(6) ? prog() : 1, p = P(0.5, V / 2, 0.12); x.save(); x.globalAlpha = a; x.translate(p[0], p[1]); x.rotate(-0.12); x.strokeStyle = H.AMB; x.lineWidth = 3; x.strokeRect(-S * 0.17, -S * 0.045, S * 0.34, S * 0.09); x.fillStyle = H.AMB; x.font = `700 ${S * 0.05}px Bahnschrift,"Arial Narrow",sans-serif`; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("ALL CHECKS PASS", 0, 2); x.restore(); }
+});
+
+/* ---------- simulation ---------- */
+const log = H.Log($("#logi"), 30);
+const st = { plans: 0, checks: 0, fails: 0, fixed: 0, open: 0, hist: { p: [], c: [], r: [], f: [], o: [], tsp: [] } };
+let flood = [];
+function bfs() { // room reach order via doors from the entrance
+  const doors = plan.doors.concat(plan.missing && plan.missing.added ? [plan.missing] : []), order = [[plan.ent, 0]], seen = new Set([plan.ent]);
+  for (let i = 0; i < order.length; i++) { const [c, dpt] = order[i]; doors.forEach((d) => { const o = d.a === c ? d.b : d.b === c ? d.a : -1; if (o >= 0 && !seen.has(o)) { seen.add(o); order.push([o, dpt + 1]); } }); }
+  return order;
+}
+function newPlan() {
+  plan = genPlan(st.plans + 1); stage = 0; sT = 0; holdT = 0; flags.length = 0;
+  set("#planName", "plan #" + plan.n);
+  STAGES.forEach((_, i) => { const c = $("#ch" + i); c.classList.remove("lock", "flash"); c.querySelector(".st").textContent = "QUEUED"; c.querySelector(".pb i").style.width = "0"; });
+  CODES.forEach((c) => codeSet(c[0], "")); radar.set([.5, .5, .5, .5, .5, .5]); set("#radState", "sweeping");
+  ["1", "2", "3"].forEach((k) => { set("#co" + k + "m", "…"); set("#co" + k + "s", "WAITING"); }); set("#co4s", "ARMED"); set("#co4a", "CODES → PROMPT");
+  set("#co1a", `doors ${plan.doors.length + 1}`); set("#co2a", `walls ${plan.walls.length + 1}`); set("#co3a", `rooms ${plan.rooms.length}`);
+  log.push({ id: "PLAN", tx: `#${plan.n} · ${plan.rooms.length} rooms · ${plan.doors.length + 1} doors`, st: "QUEUED", stc: "t", sb: "rooms detected from enclosed walls" });
+  enter(0);
+}
+function fail(code, sb, u, v) { st.fails++; st.open++; codeSet(code, "fail"); flags.push({ u, v, text: code, t: 0, ttl: 3.4 }); log.push({ id: "FAIL", tx: code, cls: "hot", sb }); }
+function enter(i) {
+  const c = $("#ch" + i); if (i < STAGES.length) c.querySelector(".st").textContent = "RUNNING";
+  if (i > 0) { const p = $("#ch" + (i - 1)); p.classList.add("lock", "flash"); p.querySelector(".st").textContent = "DONE ✓"; }
+  if (i === 0) log.push({ id: "GRAPH", tx: "room graph built", st: "OK", stc: "k", sb: "nodes = rooms · edges = doors · buildRoomGraph" });
+  if (i === 3) { flood = bfs(); plan.rooms.forEach((r) => (r.reach = 0)); }
+  if (i === 4) { set("#co4s", "PROMPTING"); log.push({ id: "AI", tx: `repair prompt · ${st.open} codes attached`, st: "SENT", stc: "t", sb: "EGRESS_DOOR_NARROW · WALL_ISOLATED · REACH_ROOM_UNREACHABLE" }); }
+  if (i === 5) { flood = bfs(); plan.rooms.forEach((r) => { r.reach = 0; r.bad = false; }); CODES.forEach((c) => codeSet(c[0], "")); log.push({ id: "RERUN", tx: "full sweep on repaired plan", st: "RUN", stc: "t" }); }
+  if (i === 6) { ["EGRESS_OK", "CONNECTIVITY_OK", "REACH_OK"].forEach((k) => codeSet(k, "pass")); radar.set([1, 1, 1, 1, 1, 1]); set("#radState", "all pass"); set("#co4s", "CLOSED"); ["1", "2", "3"].forEach((k) => { set("#co" + k + "m", "✓"); set("#co" + k + "s", "PASS"); }); log.push({ id: "PASS", tx: `#${plan.n} · 3/3 rules pass`, st: "✓", stc: "k", cls: "lock", sb: "advisory only — the plan was never blocked" }); }
+}
+let ev = 0;
+H.every(0.05, () => {
+  if (!plan) return;
+  if (stage >= STAGES.length) { holdT += 0.05; if (holdT > HOLD) { st.plans = (st.plans + 1) % PLANS; newPlan(); } return; }
+  sT += 0.05; const p = prog(); $("#ch" + stage).querySelector(".pb i").style.width = p * 100 + "%";
+  const d = plan.narrow;
+  if (at(1)) { // egress: measure each door
+    const all = plan.doors; const k = Math.floor(all.length * p);
+    while (ev < k) { const dr = all[ev++]; st.checks++; if (dr.narrow) fail("EGRESS_DOOR_NARROW", `${plan.rooms[dr.a].name} ↔ ${plan.rooms[dr.b].name}: ${dr.w} in < 32 in`, dr.u, dr.v); else if (rnd() < .5) log.push({ id: "DOOR", tx: `${plan.rooms[dr.a].name} ↔ ${plan.rooms[dr.b].name} ${dr.w} in`, st: "OK", stc: "k" }); }
+    if (p >= 1 && ev >= all.length) { set("#co1m", "✗"); set("#co1s", "1 NARROW"); radar.set([.35, .5, .5, .8, .3, .7]); }
+  }
+  if (at(2) && p > 0.6 && ev === 0) { ev = 1; st.checks += plan.walls.length + 1; codeSet("CONNECTIVITY_OK", ""); fail("WALL_ISOLATED", "stray wall touches no other wall at either end", plan.iw.u0, plan.iw.v0); set("#co2m", "✗"); set("#co2s", "1 ISOLATED"); radar.set([.35, .3, .5, .8, .3, .7]); }
+  if (at(3) || at(5)) { // reach flood
+    const maxD = Math.max(...flood.map((f) => f[1])) || 1;
+    flood.forEach(([ri2, dpt]) => { plan.rooms[ri2].reach = clamp((p * (maxD + 1.2) - dpt) * 1.5, 0, 1); });
+    if (at(3) && p >= 1 && ev === 0) {
+      ev = 1; st.checks += plan.rooms.length;
+      const reached = new Set(flood.map((f) => f[0])), lost = plan.rooms.map((r, i) => i).filter((i) => !reached.has(i));
+      if (lost.length) { lost.forEach((i) => (plan.rooms[i].bad = true)); const r = plan.rooms[lost[0]]; fail("REACH_ROOM_UNREACHABLE", `${r.name} has no door path from the entrance`, r.cx, r.cy); set("#co3m", "✗"); set("#co3s", lost.length + " UNREACHABLE"); }
+      else { codeSet("REACH_OK", "pass"); set("#co3m", "✓"); set("#co3s", "PASS"); }
+      radar.set([.35, .3, lost.length ? .25 : 1, .9, .3, .7]);
+    }
+  }
+  if (at(4)) { // repair: widen door, remove stray wall, add the missing door
+    if (p > 0.2 && !d.fixed) { d.fixed = true; const from = d.w; d.w = 34; st.fixed++; st.open--; flags.push({ u: d.u, v: d.v, text: `WIDENED ${from} → 34 in`, t: 0, ttl: 2.4, ok: true }); log.push({ id: "FIX", tx: `door widened ${from} → 34 in`, st: "FIXED", stc: "k", sb: "EGRESS_DOOR_NARROW resolved" }); }
+    if (p > 0.5 && !plan.fixedIW) { plan.fixedIW = true; st.fixed++; st.open--; log.push({ id: "FIX", tx: "stray wall removed", st: "FIXED", stc: "k", sb: "WALL_ISOLATED resolved" }); }
+    if (p > 0.75 && plan.missing && !plan.missing.added) { plan.missing.added = 0.01; st.fixed++; st.open = Math.max(0, st.open - 1); const m = plan.missing; flags.push({ u: m.u, v: m.v, text: "DOOR ADDED", t: 0, ttl: 2.4, ok: true }); log.push({ id: "FIX", tx: `door added ${plan.rooms[m.a].name} ↔ ${plan.rooms[m.b].name}`, st: "FIXED", stc: "k", sb: "REACH_ROOM_UNREACHABLE resolved" }); }
+    if (plan.missing && plan.missing.added) plan.missing.added = Math.min(1, plan.missing.added + 0.05);
+    set("#co4a", `fixed ${(d.fixed ? 1 : 0) + (plan.fixedIW ? 1 : 0) + (plan.missing && plan.missing.added ? 1 : 0)} / 3`);
+  }
+  if (sT >= STAGES[stage][1]) { stage++; sT = 0; ev = 0; st.open = stage >= 5 ? 0 : st.open; if (stage < STAGES.length) enter(stage); else { const c = $("#ch6"); c.classList.add("lock", "flash"); c.querySelector(".st").textContent = "DONE ✓"; } }
+});
+H.every(0.25, () => {
+  const hs = st.hist; hs.p.push(ri(2, 9)); hs.c.push(st.checks); hs.r.push(st.fails ? st.fixed / st.fails : 0); hs.f.push(ri(0, 3) + (st.open ? 4 : 0)); hs.o.push(st.open); hs.tsp.push(rr(.3, 1));
+  for (const k in hs) if (hs[k].length > 60) hs[k].shift();
+  set("#kPlans", st.plans); set("#kChecks", fmt(st.checks)); set("#kRep", (st.fails ? Math.round((st.fixed / st.fails) * 100) : 0) + "%"); set("#kFail", st.fails);
+  H.spark($("#cPlans"), hs.p, { bars: true, min: 0 }); H.spark($("#cChecks"), hs.c, { fill: true }); H.spark($("#cRep"), hs.r, { color: H.GRN, fill: true, min: 0, max: 1 }); H.spark($("#cFail"), hs.f, { bars: true, color: H.RED, min: 0 });
+  H.spark($("#tsp"), hs.tsp, { lw: 1 }); H.spark($("#cOpen"), hs.o, { color: H.RED, fill: true, min: 0, max: 4, ref: 0.5 });
+  set("#oNow", st.open); set("#oMsg", st.open ? "BLOCKING REPAIR" : "CLEAR");
+  set("#fR", "ROOMS " + (plan ? plan.rooms.length : 0)); set("#fD", "DOORS " + (plan ? plan.doors.length + 1 + (plan.missing && plan.missing.added ? 1 : 0) : 0)); set("#fF", "FAILS " + st.fails); set("#fX", "FIXED " + st.fixed);
+  set("#fG", `STAGE ${Math.min(stage + 1, 7)} / 7`); $("#fProg").style.width = ((Math.min(stage, 7) + (stage < 7 ? prog() : 0)) / 7) * 100 + "%";
+  set("#stageName", stage < 7 ? STAGES[stage][0].toUpperCase() : "COMPLETE"); set("#date", new Date().toDateString().slice(4, 10).toUpperCase());
+  const rule = stage === 1 ? 0 : stage === 2 ? 1 : stage === 3 || stage === 5 ? 2 : -1; [...$("#tabs").children].forEach((t, i) => t.classList.toggle("on", i === rule));
+});
+addEventListener("keydown", (e) => { if (e.key === "r") { log.clear(); newPlan(); } });
+newPlan();
+</script></body></html>
