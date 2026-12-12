@@ -26,7 +26,13 @@ export function setFakeAiBehavior(next: FakeAiBehavior | null): void {
   behavior = next ?? defaultBehavior;
 }
 
+let hfToken = false;
+// 1x1 transparent PNG.
+const FAKE_PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+const hfStatusValue = () => ({ configured: hfToken, source: hfToken ? "keyring" : "none", model: "Tongyi-MAI/Z-Image-Turbo" });
+
 export function resetFakeAi(): void {
+  hfToken = false;
   behavior = defaultBehavior;
   status = OFFLINE_STATUS;
   inflight.clear();
@@ -59,6 +65,21 @@ export const aiHandlers: Record<string, (args: Args) => unknown> = {
     } finally {
       inflight.delete(req.requestId);
     }
+  },
+  hf_status: () => hfStatusValue(),
+  hf_set_token: (args) => {
+    if (!String(args?.token ?? "").trim().startsWith("hf_")) throw new AppError("VALIDATION", "Enter a valid Hugging Face access token (it starts with hf_).");
+    hfToken = true;
+    return hfStatusValue();
+  },
+  hf_clear_token: () => {
+    hfToken = false;
+    return hfStatusValue();
+  },
+  ai_generate_image: (args) => {
+    const backend = (args?.req as { backend?: string } | undefined)?.backend;
+    if (backend !== "gemini" && !hfToken) throw new AppError("NOT_CONFIGURED", "Add a Hugging Face access token in Settings to generate images.");
+    return { dataBase64: FAKE_PNG_BASE64, mime: "image/png", model: "Tongyi-MAI/Z-Image-Turbo" };
   },
   ai_cancel: (args) => {
     const c = inflight.get(String(args?.requestId));

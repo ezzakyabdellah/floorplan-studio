@@ -1,0 +1,236 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Generation Lab · FloorPlan Studio</title><link rel="stylesheet" href="hud.css">
+<style>
+#left{display:grid;grid-template-rows:auto auto auto 1.25fr auto 1fr auto}
+#fanw{position:relative;margin:0 .8cqw;min-height:0}
+#lower{display:grid;grid-template-columns:1fr 1.15fr;gap:.6cqw;padding:0 .8cqw;min-height:0}
+#lower>div{position:relative;min-height:0}
+.cap2{display:flex;justify-content:space-between;font-size:.58cqw;color:var(--dim);letter-spacing:.12em;padding:.4cqh .8cqw .2cqh;text-transform:uppercase}
+.critic{font-size:.68cqw;color:var(--mut);padding:.6cqh .8cqw .8cqh;letter-spacing:.06em}.critic b{color:#cfd6de;font-weight:400}.critic span{color:var(--red)}
+</style></head><body>
+<div id="hud">
+  <div id="top">
+    <div class="logo"><div class="ic" id="logo"></div><div><h1 class="disp">FloorPlan Studio <b>//</b> Generation Lab</h1>
+      <div class="meta"><span class="live">LIVE</span> · 24/7 layout lab · <span id="date"></span></div></div></div>
+    <canvas id="tsp"></canvas>
+    <div class="kpis">
+      <div class="kpi"><div class="l">Scanned <span class="tag a">G2</span></div><div class="v"><span id="kScan">0</span><small> / 500</small></div><canvas id="cScan"></canvas></div>
+      <div class="kpi"><div class="l">Survivors</div><div class="v a"><span id="kSurv">0</span><small>/7</small></div><div class="sq" id="kSq"></div></div>
+      <div class="kpi"><div class="l">Pass rate</div><div class="v g" id="kPass">0.0%</div><canvas id="cPass"></canvas></div>
+      <div class="kpi"><div class="l">Kill rate <span class="tag r">strict</span></div><div class="v r" id="kKill">0.0%</div><canvas id="cKill"></canvas></div>
+    </div>
+  </div>
+
+  <div id="chips"></div>
+
+  <div id="main">
+    <div class="pn" id="left">
+      <div class="ph">Candidate tournament · compile <span class="r"><span class="tag">seeded run</span></span></div>
+      <div class="tabs" id="tabs"><span>01 brief</span><span>02 prompt</span><span>03 heal</span><span>04 compile</span><span>05 gates</span></div>
+      <div class="sub">score paths · 500 candidates · max 6 attempts · heal on</div>
+      <div id="fanw" class="cw"><canvas id="fan"></canvas></div>
+      <div class="cap2"><span>intent radar</span><span>area drift vs blocking</span></div>
+      <div id="lower"><div class="cw"><canvas id="radar"></canvas></div><div class="cw"><canvas id="scat"></canvas></div></div>
+      <div class="critic"><b>CRITIC KILLS:</b> <span>unreachable room</span> · narrow egress door · area drift &gt; 20% · overlap</div>
+    </div>
+
+    <div class="pn" id="net">
+      <div class="ph">Candidate mutation network · 500 candidates · 2 engines live
+        <span class="r"><span class="blink">●</span> orbit active <i>·</i> <span id="cps">42</span> compiles/sec</span></div>
+      <div class="sub">440 nodes · <span id="nEdges">0</span>-edge lattice · 3-axis gimbal · gemini + ollama · t=0.2</div>
+      <div id="netc" class="cw"><canvas id="sph"></canvas>
+        <div class="co" id="co1" style="left:3%;top:3%"><div class="t"><b>01</b>Studio <em id="co1m">…</em></div><div class="s"><span>28 m² · bed-sit</span><span class="a" id="co1s">SCANNING</span></div></div>
+        <div class="co" id="co2" style="right:3%;top:3%"><div class="t"><b>02</b>2-bed flat <em id="co2m">…</em></div><div class="s"><span>64 m² · 5 rooms</span><span class="a" id="co2s">SCANNING</span></div></div>
+        <div class="co" id="co3" style="left:3%;bottom:3%"><div class="t"><b>03</b>3-bed flat <em id="co3m">…</em></div><div class="s"><span>90 m² · 7 rooms</span><span class="a" id="co3s">SCANNING</span></div></div>
+        <div class="co sm" id="co5" style="left:38%;bottom:3%"><div class="s"><span>TEST</span><span class="a" id="gTest">G2 #0</span></div><div class="s"><span>INTENT GATE</span><span class="a blink">●</span></div></div>
+        <div class="co r" id="co4" style="right:3%;bottom:3%"><div class="t"><b>04</b>Max-attempts gate</div><div class="s"><span>AUTO-FAIL ARMED</span><span class="r">6/6 CUT</span></div></div>
+        <div class="mini" style="left:4%;top:24%"><div class="h">GIMBAL</div>
+          <div class="row"><span>PITCH</span><b id="gP">0</b></div><div class="bar"><i id="gPb" style="width:40%"></i></div>
+          <div class="row"><span>YAW</span><b id="gY">0</b></div><div class="bar"><i id="gYb" style="width:60%"></i></div>
+          <div class="row"><span>ROLL</span><b id="gR">0</b></div><div class="bar"><i id="gRb" style="width:20%"></i></div></div>
+        <div class="mini" style="right:4%;top:24%;text-align:right"><div class="h">COMPILER</div>
+          <div class="row"><span>PARSE</span><b id="cParse">0</b></div><div class="row"><span>LINT</span><b id="cLint">0</b></div><div class="row"><span>HEAL</span><b id="cHeal">0</b></div></div>
+        <div class="mini" style="left:4%;bottom:22%"><div class="h">LATTICE</div>
+          <div class="row"><span>EDGE LINKS</span><b id="lE">0</b></div><div class="row"><span>PACKETS</span><b>60</b></div><div class="row"><span>KEPT NODES</span><b id="lK">0</b></div></div>
+        <div class="mini" style="right:4%;bottom:22%;text-align:right"><div class="h">PRUNE</div>
+          <div class="row"><span>DRIFT</span><b>20%</b></div><div class="row"><span>ROOM DRIFT</span><b>25%</b></div><div class="row"><span>DOOR MIN</span><b>32 in</b></div></div>
+      </div>
+      <div class="foot"><span><i class="d"></i><span id="fLock">LOCKED 0/7</span></span><span><i class="d"></i><span id="fKept">KEPT 0</span></span>
+        <span><i class="d r"></i><span id="fKill">KILLED 0</span></span><span><i class="d m"></i><span id="fQ">QUEUED 500</span></span><span class="rt" id="fG">G2 · #0 / 500</span></div>
+      <div class="prog"><i id="fProg" style="width:0"></i></div>
+    </div>
+
+    <div class="pn" id="log">
+      <div class="ph">Generation crew // attempts &amp; kill log</div>
+      <div id="logl"><div id="logi"></div></div>
+      <div class="ddb"><div class="h">BLOCKING: <b id="bNow" style="color:#fff">0.0</b><span id="bMsg">GATE IDLE</span></div><canvas id="cBlk"></canvas></div>
+    </div>
+  </div>
+
+  <div id="bot"><span class="me">FloorPlan Studio</span><span>demo run · seeded · simulated data</span><a href="index.html">← all animations</a>
+    <span class="rt">harness: archlang compiler · 6-attempt loop · local heal · intent gates · offline mode</span></div>
+</div>
+
+<script src="hud.js"></script>
+<script>
+const H = HUD, { $, set, rnd, rr, ri, pick, fmt } = H;
+$("#logo").innerHTML = H.LOGO;
+const TOTAL = 500;
+const CHIPS = ["Studio", "2-bed flat", "3-bed flat", "L-house", "Duplex", "Loft", "Open office"];
+const LOCK_AT = [70, 130, 205, 275, 350, 420, 485];
+$("#chips").innerHTML = CHIPS.map((c, i) => `<div class="chip" id="ch${i}"><div class="h"><span>${String(i + 1).padStart(2, "0")}</span><span class="st">QUEUED</span></div><div class="n disp">${c}</div><div class="pb"><i></i></div></div>`).join("");
+
+/* ---------- network ---------- */
+const sph = H.Sphere($("#sph"), { nodes: 440, cx: 0.52, cy: 0.52, r: 0.36 });
+set("#nEdges", fmt(sph.N * 3)); set("#lE", fmt(sph.N * 3));
+const badgeNodes = [52, 340, 205, 118, 268];
+badgeNodes.forEach((n, i) => sph.badge(n, String(i + 1).padStart(2, "0"), i === 3 ? H.RED : H.AMB));
+sph.link(badgeNodes[0], $("#co1")); sph.link(badgeNodes[1], $("#co2")); sph.link(badgeNodes[2], $("#co3")); sph.link(badgeNodes[3], $("#co4"), H.RED);
+H.frame((dt, t) => sph.draw(dt, t));
+
+/* ---------- left charts ---------- */
+const radar = H.Radar($("#radar"), ["REACH", "EGRESS", "AREA", "ASPECT", "DAYLIGHT", "LINKS"]);
+H.frame((dt, t) => radar.draw(dt, t));
+H.every(1.4, () => radar.set([rr(.5, 1), rr(.55, 1), rr(.4, .95), rr(.35, .9), rr(.3, .9), rr(.5, 1)]));
+
+// fan of score paths: gold ones climb into the LOCKED box, red ones die at the gate
+let fan = [], fanP = 0;
+function newFan() {
+  fan = Array.from({ length: 46 }, () => {
+    const good = rnd() < 0.36, pts = [0]; let v = 0;
+    for (let i = 1; i < 40; i++) { v += (good ? rr(-.01, .05) : rr(-.05, .012)) + (good ? 0 : -0.004); pts.push(v); }
+    return { good, pts };
+  });
+  fanP = 0;
+}
+newFan();
+H.every(0.05, () => { fanP = Math.min(1.45, fanP + 0.014); if (fanP >= 1.45) newFan(); });
+H.frame(() => {
+  const { x, w, h } = H.fit($("#fan")); x.clearRect(0, 0, w, h);
+  const L = w * 0.03, Rr = w * 0.86, gate = L + (Rr - L) * 0.6, cy = h * 0.62;
+  x.strokeStyle = "rgba(255,255,255,.05)"; x.font = `${Math.max(8, w * .022)}px Consolas`; x.fillStyle = "#3a4552"; x.textAlign = "left";
+  [["+100", .1], ["+50", .32], ["0", .54], ["-50", .76], ["-100", .95]].forEach(([l, k]) => { x.beginPath(); x.moveTo(L, h * k); x.lineTo(Rr + 10, h * k); x.stroke(); x.fillText(l, Rr + 14, h * k + 3); });
+  const n = Math.floor(39 * Math.min(1, fanP));
+  x.globalCompositeOperation = "lighter";
+  for (const f of fan) {
+    const lim = f.good ? n : Math.min(n, 23);
+    x.beginPath();
+    for (let i = 0; i <= lim; i++) { const px = L + (Rr - L) * (i / 39), py = Math.max(6, Math.min(h - 4, cy - f.pts[i] * h * .55)); i ? x.lineTo(px, py) : x.moveTo(px, py); }
+    x.strokeStyle = f.good ? "rgba(255,194,26,.55)" : "rgba(255,59,92,.5)"; x.lineWidth = 1; x.stroke();
+  }
+  x.globalCompositeOperation = "source-over";
+  x.strokeStyle = H.RED; x.lineWidth = 2; x.beginPath(); x.moveTo(gate, 4); x.lineTo(gate, h - 4); x.stroke();
+  x.fillStyle = H.RED; x.fillRect(gate - 2, h * .86, w * .17, h * .08); x.fillStyle = "#fff"; x.font = `${Math.max(8, w * .022)}px Consolas`; x.fillText("GATE 6/6", gate + 4, h * .9 + 3);
+  if (fanP > 1) { x.strokeStyle = H.AMB; x.fillStyle = "rgba(255,194,26,.25)"; x.lineWidth = 1.5; x.fillRect(Rr - 6, h * .05, 12, h * .3); x.strokeRect(Rr - 6, h * .05, 12, h * .3); }
+});
+
+// scatter: area drift (x) vs blocking issues (y, 0 at top)
+let dots = [];
+H.frame(() => {
+  const { x, w, h } = H.fit($("#scat")); x.clearRect(0, 0, w, h);
+  const px = (d) => 6 + (d / 60) * (w - 12), py = (b) => 20 + (b / 8) * (h - 34);
+  x.strokeStyle = "rgba(255,255,255,.07)"; x.beginPath(); x.moveTo(6, py(.5)); x.lineTo(w, py(.5)); x.stroke();
+  x.strokeStyle = H.RED; x.lineWidth = 1.5; x.beginPath(); x.moveTo(px(20), 4); x.lineTo(px(20), h - 12); x.stroke();
+  x.globalCompositeOperation = "lighter";
+  for (const d of dots) { x.fillStyle = d.ok ? "rgba(255,194,26,.85)" : "rgba(255,59,92,.6)"; const s = d.ok ? 2.6 : 1.8; x.fillRect(px(d.a) - s / 2, py(d.b) - s / 2, s, s); }
+  x.globalCompositeOperation = "source-over";
+  x.font = `${Math.max(8, w * .045)}px Consolas`; x.fillStyle = H.AMB; x.textAlign = "left"; x.fillText("PASS " + st.kept, 8, 12);
+  x.fillStyle = H.RED; x.textAlign = "right"; x.fillText("FAIL " + st.killed, w - 4, h - 16);
+  x.fillStyle = "#3a4552"; x.textAlign = "left"; x.fillText("0%", 6, h - 2); x.textAlign = "right"; x.fillText("60%", w - 4, h - 2); x.textAlign = "center"; x.fillText("20%", px(20), h - 2);
+});
+
+/* ---------- simulation ---------- */
+const REASONS = [
+  ["UNREACHABLE", "REACH_ROOM_UNREACHABLE · study has no door path", 5],
+  ["NARROW DOOR", "EGRESS_DOOR_NARROW · entrance under 32 in", 2],
+  ["AREA DRIFT", "total 121 m² vs brief 90 m² (> 20%)", 4],
+  ["COMPILE", "line 4: door width exceeds wall", 3],
+  ["OVERLAP", "bed2 overlaps bath by 300 mm", 2],
+  ["NO ENTRANCE", "REACH_NO_ENTRANCE · no door from outside", 1],
+  ["6/6 SPENT", "no compiling candidate after 6 attempts", 2],
+];
+const WEIGHTED = REASONS.flatMap((r) => Array(r[2]).fill(r));
+const MUTS = ["door between hall and bed2 at center", "bath below bed1 size 2400x2000", "kitchen right-of living, open plan", "window on north wall of study",
+  "corridor capped at 1200 wide", "swap bed2 and study for daylight", "entrance moved to front wall", "wc merged into bath", "living size 5000x4000",
+  "bed3 right-of bed2 size 3000x3200", "utility below kitchen", "second door from hall to living", "stair core aligned to grid"];
+const KEEPS = ["compiled on attempt 2 · 0 blocking", "healed locally, no model call", "intent gates pass: 3 bed · 88 m²", "door path from entrance found",
+  "fewer rooms, cleaner adjacency", "lint clean after clause reorder", "beats previous best by 2 issues"];
+let st, hist, lastKill;
+function resetSim() {
+  st = { scanned: 0, kept: 0, killed: 0, locked: 0, parse: 0, lint: 0, heal: 0, blocking: 2.4 };
+  hist = { scan: [], pass: [], kill: [], blk: [], tsp: [] };
+  dots = []; lastKill = null; sph.reset();
+  CHIPS.forEach((_, i) => { const c = $("#ch" + i); c.classList.remove("lock", "flash"); c.querySelector(".st").textContent = "QUEUED"; c.querySelector(".pb i").style.width = "0"; });
+  ["1", "2", "3"].forEach((k) => { set("#co" + k + "m", "…"); set("#co" + k + "s", "SCANNING"); });
+}
+resetSim();
+const log = H.Log($("#logi"), 30);
+let tab = 0;
+
+H.every(0.09, () => {
+  if (st.scanned >= TOTAL) return;
+  st.scanned++;
+  const ok = rnd() < 0.21;
+  st.parse += ri(12, 30); st.lint += ri(4, 12); if (rnd() < .35) st.heal += ri(1, 4);
+  const node = sph.randomFront();
+  if (ok) { st.kept++; sph.setState(node, 1); dots.push({ ok: true, a: rr(0, 18), b: rr(0, .8) }); }
+  else {
+    st.killed++; sph.setState(node, 2);
+    const r = pick(WEIGHTED); lastKill = r;
+    dots.push({ ok: false, a: r[0] === "AREA DRIFT" ? rr(21, 58) : rr(0, 50), b: rr(1, 8) });
+    if (rnd() < .16) sph.flag(node, "KILLED · " + r[0]);
+  }
+  st.blocking = Math.max(0, H.lerp(st.blocking, ok ? 0 : rr(1, 5), .15));
+  // chip progress + locking
+  CHIPS.forEach((_, i) => {
+    const c = $("#ch" + i), lo = i ? LOCK_AT[i - 1] : 0, p = Math.max(0, Math.min(1, (st.scanned - lo * .6) / (LOCK_AT[i] - lo * .6)));
+    if (c.classList.contains("lock")) return;
+    c.querySelector(".pb i").style.width = p * 100 + "%";
+    c.querySelector(".st").textContent = p > 0 ? `SCANNING ${Math.floor(p * 100)}%` : "QUEUED";
+    if (st.scanned >= LOCK_AT[i]) {
+      c.classList.add("lock", "flash"); c.querySelector(".st").textContent = "LOCKED ✓"; st.locked++;
+      if (i < 3) { set(`#co${i + 1}m`, "✓"); set(`#co${i + 1}s`, i === 1 ? "HEALED" : "0 BLOCKING"); }
+      log.push({ id: "LOCK", tx: `${String(i + 1).padStart(2, "0")} ${CHIPS[i].toUpperCase()} locked`, st: "✓", stc: "k", cls: "lock", sb: "survived lint + intent gates on unseen briefs" });
+      sph.setState(badgeNodes[Math.min(i, 4)], 1);
+    }
+  });
+  if (st.scanned >= TOTAL) {
+    log.push({ id: "DONE", tx: `${st.locked}/7 layouts locked · ${st.kept} kept`, st: "✓", stc: "k", cls: "lock", sb: "restarting with a fresh batch of briefs" });
+    H.after(6, () => { log.push({ id: "RUN", tx: "new batch · 500 briefs queued", st: "TESTING…", stc: "t" }); resetSim(); });
+  }
+});
+
+// narrative log: one readable line every ~0.6 s
+H.every(0.62, () => {
+  if (st.scanned >= TOTAL || !st.scanned) return;
+  const id = "#" + st.scanned, k = rnd();
+  if (k < .12) log.push({ id: "HEAL", tx: pick(["reordered room clauses", "stripped // comments", "applied compiler quick-fix", "dropped opening that cannot stand"]), st: "FIXED", stc: "k", sb: "deterministic fix, no model round-trip" });
+  else if (k < .2 && lastKill) log.push({ id: "GATE", tx: `KILLED ${id} · ${lastKill[0]}`, cls: "hot", sb: lastKill[1] });
+  else if (k < .55) log.push({ id, tx: pick(MUTS), st: "KILLED", stc: "x", cls: "kill", sb: (lastKill || pick(REASONS))[1] });
+  else log.push({ id, tx: pick(MUTS), st: "KEPT", stc: "k", sb: pick(KEEPS) });
+});
+
+// header/KPI refresh
+H.every(0.25, () => {
+  const rate = st.scanned ? st.kept / st.scanned : 0;
+  hist.scan.push(ri(3, 12)); hist.pass.push(rate); hist.kill.push(ri(1, 10)); hist.blk.push(st.blocking); hist.tsp.push(rate + rr(-.02, .02));
+  for (const k in hist) if (hist[k].length > 60) hist[k].shift();
+  set("#kScan", st.scanned); set("#kSurv", st.locked); H.squares($("#kSq"), 7, st.locked);
+  set("#kPass", (rate * 100).toFixed(1) + "%"); set("#kKill", st.scanned ? ((st.killed / st.scanned) * 100).toFixed(1) + "%" : "0.0%");
+  H.spark($("#cScan"), hist.scan, { bars: true, min: 0 }); H.spark($("#cPass"), hist.pass, { color: H.GRN, fill: true }); H.spark($("#cKill"), hist.kill, { bars: true, color: H.RED, min: 0 });
+  H.spark($("#tsp"), hist.tsp, { lw: 1 });
+  H.spark($("#cBlk"), hist.blk, { color: H.AMB, fill: true, min: 0, max: 5, ref: 3 });
+  set("#bNow", st.blocking.toFixed(1)); set("#bMsg", st.blocking > 3 ? "GATE HIT · CANDIDATE KILLED" : "WITHIN GATE");
+  set("#fLock", `LOCKED ${st.locked}/7`); set("#fKept", "KEPT " + st.kept); set("#fKill", "KILLED " + st.killed); set("#fQ", "QUEUED " + (TOTAL - st.scanned));
+  set("#fG", `G2 · #${st.scanned} / ${TOTAL}`); $("#fProg").style.width = (st.scanned / TOTAL) * 100 + "%"; set("#gTest", "G2 #" + st.scanned);
+  set("#cParse", fmt(st.parse)); set("#cLint", fmt(st.lint)); set("#cHeal", fmt(st.heal)); set("#lK", st.kept); set("#cps", ri(38, 46));
+  set("#date", new Date().toDateString().slice(4, 10).toUpperCase());
+});
+H.every(2.2, () => { tab = (tab + 1) % 5; [...$("#tabs").children].forEach((t, i) => t.classList.toggle("on", i === tab)); });
+H.frame((dt, t) => {
+  const p = (Math.sin(t * .13) * 8 - 20).toFixed(1), y = ((t * 6.3) % 360).toFixed(1), r = (Math.sin(t * .2) * 12).toFixed(1);
+  set("#gP", p + "°"); set("#gY", y + "°"); set("#gR", r + "°");
+  $("#gPb").style.width = 50 + +p + "%"; $("#gYb").style.width = (y / 360) * 100 + "%"; $("#gRb").style.width = 50 + +r * 2 + "%";
+});
+addEventListener("keydown", (e) => { if (e.key === "r") { log.clear(); resetSim(); } });
+</script></body></html>

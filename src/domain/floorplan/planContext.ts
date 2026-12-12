@@ -1,6 +1,7 @@
 import type { Opening, Wall } from "./types";
 import { wallLength } from "./geometry";
 import { runComplianceChecks } from "./compliance";
+import { buildRoomGraph, describeRooms } from "./roomGraph";
 
 export function buildPlanContext(walls: Wall[], openings: Opening[]) {
   const wallLines = walls.slice(0, 120).map((wall, index) => {
@@ -15,13 +16,16 @@ export function buildPlanContext(walls: Wall[], openings: Opening[]) {
   const report = runComplianceChecks(walls, openings);
   const checkLines = report.checks.map(
     (check) =>
-      `- [${check.status.toUpperCase()}] ${check.title}: ${check.detail}`,
+      `- [${check.status.toUpperCase()}] ${check.title} (${check.code}): ${check.detail}${check.fix ? ` Fix: ${check.fix}` : ""}`,
   );
+
+  const roomLines = describeRooms(buildRoomGraph(walls, openings)).map((line) => `- ${line}`);
 
   return [
     `Scene summary: ${walls.length} walls, ${openings.length} openings. Units are feet.`,
     "Deterministic rule engine results:",
     checkLines.length > 0 ? checkLines.join("\n") : "- No checks available.",
+    ...(roomLines.length > 0 ? ["Rooms (detected from walls):", roomLines.join("\n")] : []),
     "Wall geometry:",
     wallLines.length > 0 ? wallLines.join("\n") : "- No walls in the plan.",
     "Openings:",

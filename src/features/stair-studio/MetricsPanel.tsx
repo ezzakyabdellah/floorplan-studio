@@ -4,7 +4,7 @@ import { useStairStore } from "../../state/stairStore";
 
 function Metric({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
-    <div className="rounded-xl border border-line/70 bg-black/20 p-3">
+    <div className="lift rounded-xl border border-line/70 bg-black/20 p-3">
       <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-500">{label}</p>
       <p className="mt-1 font-mono text-lg font-semibold text-slate-100">{value}</p>
       {note ? <p className="mt-0.5 text-[10px] text-slate-500">{note}</p> : null}

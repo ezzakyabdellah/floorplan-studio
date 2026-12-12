@@ -1,0 +1,60 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>How components interact · FloorPlan Studio</title><link rel="stylesheet" href="shared.css"></head><body>
+<header><a href="index.html">← All animations</a><h1>How components interact</h1><p>One edit — drawing a wall — and every component that reacts to it. Space = play/pause, ←/→ = step.</p></header>
+<main><div class="stage"><svg viewBox="0 0 960 480" role="img" aria-label="Components reacting to a store update">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#93a4c3"/></marker></defs>
+<g data-s="0">
+ <rect class="box a" x="20" y="180" width="200" height="110" rx="10"/><text class="big mid" x="120" y="210">FloorPlanEditor</text><text class="sub mid" x="120" y="232">Toolbar · Canvas2D</text><text class="sub mid" x="120" y="250">pointer events</text><text class="sub mid" x="120" y="268">Inspector</text>
+ <rect class="box g" x="380" y="30" width="200" height="80" rx="10" style="stroke-dasharray:6 4"/><text class="big mid" x="480" y="60">domain (pure)</text><text class="sub mid" x="480" y="82">geometry · snapping · sceneOps</text><text class="sub mid" x="480" y="98">extrusion · compliance</text>
+ <rect class="box g" x="380" y="180" width="200" height="110" rx="10"/><text class="big mid" x="480" y="212">floorPlanStore</text><text class="sub mid" x="480" y="234">Zustand · one doc</text><text class="sub mid" x="480" y="252">walls · openings</text><text class="sub mid" x="480" y="270">furniture</text>
+ <rect class="box v" x="730" y="30" width="210" height="80" rx="10"/><text class="big mid" x="835" y="62">Scene3D</text><text class="sub mid" x="835" y="84">react-three-fiber · orbit</text>
+ <rect class="box y" x="730" y="195" width="210" height="80" rx="10"/><text class="big mid" x="835" y="227">CompliancePanel</text><text class="sub mid" x="835" y="249">live rule checks</text>
+ <rect class="box a" x="730" y="360" width="210" height="80" rx="10"/><text class="big mid" x="835" y="392">AssistantPanel</text><text class="sub mid" x="835" y="414">chat · generate · furnish</text>
+ <rect class="box y" x="20" y="370" width="170" height="70" rx="10"/><text class="big mid" x="105" y="400">autosave</text><text class="sub mid" x="105" y="420">debounced timer</text>
+ <rect class="box y" x="250" y="370" width="170" height="70" rx="10"/><text class="big mid" x="335" y="400">projectService</text><text class="sub mid" x="335" y="420">save / revisions</text>
+ <rect class="box r" x="480" y="370" width="170" height="70" rx="10"/><text class="big mid" x="565" y="400">Rust → SQLite</text><text class="sub mid" x="565" y="420">project_save</text>
+ <g class="ln" marker-end="url(#ah)"><line x1="222" y1="235" x2="378" y2="235"/><line x1="480" y1="178" x2="480" y2="112"/><line x1="582" y1="215" x2="728" y2="95"/><line x1="582" y1="235" x2="728" y2="235"/><line x1="582" y1="260" x2="728" y2="385"/><line x1="380" y1="270" x2="222" y2="270" style="stroke-dasharray:5 4"/><line x1="190" y1="405" x2="248" y2="405"/><line x1="420" y1="405" x2="478" y2="405"/></g>
+</g>
+<line class="ln a draw" data-s="2" pathLength="1" x1="40" y1="330" x2="180" y2="330" stroke-width="4"/>
+<circle data-s="2" cx="40" cy="330" r="6" class="dot"/><circle data-s="2" cx="180" cy="330" r="6" class="dot"/>
+<text data-s="2" data-e="4" class="sub" x="40" y="318" style="fill:#93a4c3">drag with snapping</text>
+<rect data-s="2" data-e="3" class="pulse" x="20" y="180" width="200" height="110" rx="10" fill="none" stroke="#38bdf8" stroke-width="3"/>
+<rect data-s="3" data-e="5" class="pulse" x="380" y="30" width="200" height="80" rx="10" fill="none" stroke="#4ade80" stroke-width="3"/>
+<text data-s="3" data-e="4" class="mono mid" x="480" y="140" style="fill:#4ade80">snap to grid + corners</text>
+<text data-s="4" data-e="5" class="mono mid" x="480" y="140" style="fill:#4ade80">addWall(doc, wall) → newDoc</text>
+<rect data-s="6" data-e="7" class="pulse" x="380" y="180" width="200" height="110" rx="10" fill="none" stroke="#4ade80" stroke-width="3"/>
+<text data-s="6" data-e="7" class="mono mid" x="480" y="325" style="fill:#4ade80">set({ doc }) → notify subscribers</text>
+<rect data-s="7" data-e="8" class="pulse" x="20" y="180" width="200" height="110" rx="10" fill="none" stroke="#38bdf8" stroke-width="3"/>
+<text data-s="7" data-e="8" class="mono mid" x="120" y="162" style="fill:#38bdf8">wall + dimension redrawn</text>
+<rect data-s="8" data-e="9" class="pulse" x="730" y="30" width="210" height="80" rx="10" fill="none" stroke="#a78bfa" stroke-width="3"/>
+<text data-s="8" data-e="9" class="mono mid" x="835" y="140" style="fill:#a78bfa">extrusion → wall mesh</text>
+<rect data-s="9" data-e="10" class="pulse" x="730" y="195" width="210" height="80" rx="10" fill="none" stroke="#fbbf24" stroke-width="3"/>
+<text data-s="9" data-e="10" class="mono mid" x="835" y="300" style="fill:#fbbf24">selectCompliance(doc) → warnings</text>
+<rect data-s="11" data-e="12" class="pulse" x="20" y="370" width="170" height="70" rx="10" fill="none" stroke="#fbbf24" stroke-width="3"/>
+<text data-s="11" data-e="12" class="mono mid" x="105" y="465" style="fill:#fbbf24">wait for quiet… then flush</text>
+<rect data-s="12" data-e="13" class="pulse" x="480" y="370" width="170" height="70" rx="10" fill="none" stroke="#f87171" stroke-width="3"/>
+<text data-s="12" data-e="13" class="mono mid" x="565" y="465" style="fill:#4ade80">✓ saved</text>
+<rect data-s="13" data-e="14" class="pulse" x="730" y="360" width="210" height="80" rx="10" fill="none" stroke="#38bdf8" stroke-width="3"/>
+<text data-s="13" data-e="14" class="mono mid" x="835" y="345" style="fill:#38bdf8">reads plan context on demand</text>
+<g data-s="3" data-e="13" data-pos="3:120,330;4:480,102;6:480,282;7:120,282;8:835,102;9:835,265;11:105,432;12:565,432"><circle r="8" class="dot y"/></g>
+<rect data-s="10" data-e="11" class="pulse" x="730" y="195" width="210" height="80" rx="10" fill="none" stroke="#fbbf24" stroke-width="3"/>
+<g data-s="10" data-e="11" class="mono"><text x="740" y="304" style="fill:#4ade80">✓ door clearance</text><text x="740" y="322" style="fill:#4ade80">✓ egress path</text><text x="740" y="340" style="fill:#fbbf24">⚠ window area 6% (need 8%)</text></g>
+<g data-s="5" data-e="6" class="mono"><text x="20" y="50" style="fill:#93a4c3">doc  { walls: [w1, w2] }</text><text x="20" y="72" style="fill:#4ade80">new  { walls: [w1, w2, w3] }</text><text x="20" y="100" class="sub" style="font-family:system-ui">w1, w2 reused · a new object means “changed”</text></g>
+<rect data-s="5" data-e="6" class="pulse" x="380" y="30" width="200" height="80" rx="10" fill="none" stroke="#4ade80" stroke-width="3"/>
+</svg></div>
+<div class="cap" id="cap"></div>
+<div class="ctl"><button id="prev">◀ Back</button><button id="play">▶ Play</button><button id="next">Next ▶</button><button id="restart">↻ Restart</button><div class="dots" id="dots"></div></div></main>
+<script>window.STEPS=[
+["The cast","One document lives in floorPlanStore. Components never talk to each other directly: editors write to the store, viewers read from it. Pure domain functions do the math in between."],
+["Pointer events","In Canvas2D the user starts dragging a wall. The editor only turns pixels into feet and tracks the gesture."],
+["Snapping while drawing","Snap and geometry helpers from the domain layer snap the endpoints to the grid and to existing corners, so the live dimension is always clean."],
+["A pure function builds the next doc","On release the editor calls a store action that uses a pure sceneOps function: (doc, wall) → new doc. No mutation, no I/O, trivially testable."],
+["Immutable update","The new document reuses every unchanged wall and adds the new one. Because nothing is mutated, subscribers can detect a change with a cheap reference check."],
+["The store commits","Zustand replaces the document and notifies every subscriber at once. This is the single source of truth."],
+["2D canvas redraws","Canvas2D re-renders the wall with its dimension label and any selection handles."],
+["3D scene follows","Scene3D subscribes to the same doc. The domain extrusion code turns the wall into a mesh (cutting door and window openings), so 3D is never edited by hand."],
+["Compliance re-checks","selectCompliance(doc) runs the rule set (clearances, egress, window area…) and the panel shows updated warnings immediately."],
+["Rule results","Each rule returns pass, warn or fail with a detail and a suggested fix — shown instantly beside the plan. Nothing here is AI: it is plain, tested domain code."],
+["Autosave waits","Autosave debounces: each edit restarts a short timer, so a burst of edits becomes one write."],
+["Persisted","projectService sends the document through IPC to Rust, which writes it to SQLite. Derived values are recomputed on load, never trusted from storage."],
+["AI reads, never writes blindly","When the user asks the assistant something, it reads a text summary of the plan (planContext). Anything it proposes goes back through validated store actions, so the loop closes safely."]
+];window.REFS={"1": "src/state/floorPlanStore.ts", "2": "src/features/floorplan-editor/canvas/interaction.ts", "3": "src/domain/floorplan/geometry.ts", "4": "src/domain/floorplan/sceneOps.ts", "5": "src/domain/floorplan/sceneOps.ts", "6": "src/state/floorPlanStore.ts", "7": "src/features/floorplan-editor/canvas/draw.ts", "8": "src/domain/floorplan/extrusion.ts", "9": "src/state/floorPlanSelectors.ts", "10": "src/domain/floorplan/compliance.ts", "11": "src/services/autosave.ts", "12": "src/services/projectService.ts", "13": "src/domain/floorplan/planContext.ts"};window.STEP_MS=3400</script><script src="shared.js"></script></body></html>

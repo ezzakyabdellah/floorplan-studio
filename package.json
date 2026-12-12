@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "plan": "vite-node scripts/floorplan-cli.ts",
+    "mcp": "vite-node scripts/floorplan-mcp.ts",
     "tauri": "tauri",
     "test": "vitest run",
     "lint": "eslint src",
@@ -16,6 +18,7 @@
     "test:benchmark": "vitest run --config vitest.onnx.config.ts src/domain/vision/vision.benchmark.onnx.test.ts"
   },
   "dependencies": {
+    "@chanmeng666/archlang": "^1.69.0",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@tauri-apps/api": "^2",

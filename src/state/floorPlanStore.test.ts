@@ -201,3 +201,31 @@ describe("autosave wiring", () => {
     expect(reopened.ok && reopened.value.kind === "floorplan" && reopened.value.doc.walls).toHaveLength(5);
   });
 });
+
+describe("guarded edits", () => {
+  const lockWalls = (d: ReturnType<typeof doc>) => ({ wallIds: d.walls.map((w) => w.id), openingIds: [], furnitureIds: [] });
+
+  it("applies an edit that leaves locked elements alone and records undo", () => {
+    const violations = store().applyGuarded((d) => ({ ...d, name: "Renamed" }), lockWalls);
+    expect(violations).toEqual([]);
+    expect(doc().name).toBe("Renamed");
+    store().undo();
+    expect(doc().name).toBe("Untitled Floor Plan");
+  });
+
+  it("rejects an edit that changes a locked wall and leaves the scene untouched", () => {
+    const before = doc();
+    const violations = store().applyGuarded((d) => ({ ...d, walls: d.walls.map((w) => (w.id === "wall-east" ? { ...w, x1: 99 } : w)) }), lockWalls);
+    expect(violations).toEqual([{ kind: "wall", id: "wall-east", change: "changed" }]);
+    expect(doc()).toBe(before);
+  });
+
+  it("replaceDoc swaps the whole document, bumps the revision and can be undone", () => {
+    const rev = store().revision;
+    store().replaceDoc({ ...createDefaultScene(), name: "From text", walls: [] , openings: [] });
+    expect(doc().name).toBe("From text");
+    expect(store().revision).toBe(rev + 1);
+    store().undo();
+    expect(doc().walls).toHaveLength(4);
+  });
+});

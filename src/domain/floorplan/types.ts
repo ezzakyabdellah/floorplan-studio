@@ -50,6 +50,15 @@ export type Furniture = {
   confidence: number;
 };
 
+/**
+ * A user-given name for a detected room. Anchored to a point inside the room (where the user clicked), not to
+ * a detected room id, so the name survives wall edits as long as the point stays inside the same room.
+ */
+export type RoomName = { id: string; type: "room"; name: string; x: number; y: number };
+/** A named rectangular region (e.g. "Dining area" inside an open-plan room). Informational; walls are unaffected. */
+export type Zone = { id: string; type: "zone"; name: string; minX: number; minY: number; maxX: number; maxY: number };
+export type Area = RoomName | Zone;
+
 /** Persisted floor-plan document and exported scene file format (v1). */
 export type FloorPlanDoc = {
   version: 1;
@@ -57,6 +66,7 @@ export type FloorPlanDoc = {
   walls: Wall[];
   openings: Opening[];
   furniture?: Furniture[];
+  areas?: Area[];
   furnitureScaleFactor?: number;
 };
 
@@ -65,7 +75,7 @@ export type Vec2 = { x: number; y: number };
 /** Display/input unit for the floor plan. Stored geometry remains in feet. */
 export type FloorPlanUnit = "ft" | "in" | "mm" | "cm" | "m";
 
-export type ActiveTool = "select" | "wall" | "door" | "window";
+export type ActiveTool = "select" | "wall" | "door" | "window" | "label";
 export type ActiveView = "2d" | "3d";
 /** 3D scene lighting preset. */
 export type SceneEnvironment = "sunny" | "night";

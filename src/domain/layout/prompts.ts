@@ -3,9 +3,30 @@ import type { LayoutDiagnostic } from "./critique";
 import { diagnosticRoomContext } from "./repair";
 import type { SemanticFloorPlan, SemanticLink, SolvedFloorPlan } from "./solver";
 
+const ROOM_PROGRAM_EXAMPLE = JSON.stringify({
+  grid_unit_m: 0.5,
+  entrance_room: "living",
+  rooms: [
+    { id: "living", type: "living_room", area_m2: 16, zone: "front" },
+    { id: "kitchen", type: "kitchen", area_m2: 7, zone: "service" },
+    { id: "bed_1", type: "bedroom", area_m2: 11, zone: "private" },
+    { id: "bath", type: "bathroom", area_m2: 4, zone: "service" },
+    { id: "hall", type: "hallway", area_m2: 2, zone: "core" },
+  ],
+});
+
+const LINKS_EXAMPLE = JSON.stringify({
+  links: [
+    { from: "living", to: "kitchen", connection: "open" },
+    { from: "living", to: "hall", connection: "door" },
+    { from: "hall", to: "bed_1", connection: "door" },
+    { from: "hall", to: "bath", connection: "door" },
+  ],
+});
+
 export function buildRoomProgramPrompt(request: string) {
   return [
-    "Pass 1/3 — define the room program only. Return one JSON object matching the supplied schema.",
+    "Pass 1/2 — define the room program only. Return one JSON object matching the supplied schema.",
     "Do not output links, windows, coordinates, walls, or extra properties.",
     "Use square meters. Use grid_unit_m 0.5 unless the user specifies another metric grid.",
     "Use unique short room IDs and positive practical target areas.",
@@ -13,17 +34,21 @@ export function buildRoomProgramPrompt(request: string) {
     "Set zone by function: front = entrance/living/foyer, core = hallway/circulation, private = bedroom/study, service = kitchen/bathroom/laundry/storage.",
     "Do not place unrelated rooms in the same zone; only true single-purpose plans should have one zone.",
     "entrance_room must exactly match an id in rooms. Prefer a front-zone living room, foyer, or entry.",
+    "When the request states a number of bedrooms or bathrooms, include exactly that many rooms of that type.",
+    "When the request states a total area, make the room areas add up to it (within 10%).",
+    `Example output for "small 1-bedroom flat, about 40 m²": ${ROOM_PROGRAM_EXAMPLE}`,
     `User request: ${request}`,
   ].join("\n");
 }
 
 export function buildLinksPrompt(request: string, program: RoomProgram) {
   return [
-    "Pass 2/3 — add only room-to-room circulation links for the locked room list below.",
+    "Pass 2/2 — add only room-to-room circulation links for the locked room list below.",
     "Return one JSON object with a links array only. Include every room in one connected graph, avoid self-links and duplicate pairs, and use door/open/arch connections.",
     "Route circulation through halls, corridors, foyers, or the living room where possible.",
-    "Never make a bedroom the only path to another bedroom or bathroom; bedrooms should normally connect to a hall or the entrance room.",
+    "Never make a bedroom the only path to another room: a room that can only be reached by walking through a bedroom is rejected. Bedrooms and bathrooms connect to a hall, the living room, or the entrance room.",
     "Keep kitchens adjacent to living/dining and bathrooms adjacent to a hall or bedroom.",
+    `Example output for a 1-bedroom flat: ${LINKS_EXAMPLE}`,
     `User request: ${request}`,
     `Locked rooms: ${JSON.stringify(program.rooms.map(({ id, type, zone }) => ({ id, type, zone })))}`,
     `Entrance room: ${program.entrance_room}`,

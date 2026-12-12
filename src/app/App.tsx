@@ -2,8 +2,6 @@ import { useEffect, useState } from "react";
 import { startupError } from "../infra/ipc/app";
 import { ConfigBanner } from "../features/settings/ConfigBanner";
 import { SettingsPanel } from "../features/settings/SettingsPanel";
-import { AiStatusChip } from "../features/ai/AiStatusChip";
-import { AiLogViewer } from "../features/ai/AiLogViewer";
 import { FloorPlanEditor } from "../features/floorplan-editor/FloorPlanEditor";
 import { HomeScreen } from "../features/home/HomeScreen";
 import { StairStudio } from "../features/stair-studio/StairStudio";
@@ -12,17 +10,10 @@ import { importLegacyInspections } from "../services/inspectionService";
 import { importLegacyStairLibrary } from "../services/projectService";
 import { useProjectStore } from "../state/projectStore";
 import { useSettingsStore } from "../state/settingsStore";
-import { useUiStore, type Screen } from "../state/uiStore";
-import { Button } from "../shared/ui/Button";
+import { useUiStore } from "../state/uiStore";
+import { TopNav } from "./TopNav";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { FatalScreen } from "./FatalScreen";
-
-const SCREEN_LABELS: Record<Screen, string> = {
-  home: "Home",
-  floorplan: "Floor plan",
-  stairs: "Stairs",
-  settings: "Settings",
-};
 
 export function App() {
   const screen = useUiStore((s) => s.screen);
@@ -51,22 +42,12 @@ export function App() {
     <ErrorBoundary>
       <div className="flex h-full flex-col">
         <ConfigBanner />
-        <nav className="flex gap-2 border-b border-line p-2">
-          {(Object.keys(SCREEN_LABELS) as Screen[]).map((s) => (
-            <Button key={s} onClick={() => setScreen(s)} aria-current={screen === s}>
-              {SCREEN_LABELS[s]}
-            </Button>
-          ))}
-          <AiStatusChip />
-        </nav>
-        <main className="flex-1 overflow-auto p-6">
+        <TopNav />
+        <main className={screen === "floorplan" ? "min-h-0 flex-1 overflow-hidden" : "min-h-0 flex-1 overflow-auto p-6"}>
           {screen === "home" ? (
             <HomeScreen onOpened={(kind) => setScreen(kind === "floorplan" ? "floorplan" : "stairs")} />
           ) : screen === "settings" ? (
-            <div className="space-y-4">
-              <SettingsPanel />
-              <AiLogViewer />
-            </div>
+            <SettingsPanel />
           ) : screen === "floorplan" ? (
             <FloorPlanEditor />
           ) : (

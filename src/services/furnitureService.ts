@@ -18,10 +18,10 @@ export type FurnitureAssistanceResult = {
 
 export type FurnishOptions = Pick<GenerateOptions, "signal" | "onChunk" | "model" | "timeoutMs"> & { ids?: IdGenerator };
 
-type Scene = Pick<FloorPlanDoc, "walls" | "openings">;
+type Scene = Pick<FloorPlanDoc, "walls" | "openings" | "areas">;
 
 function geometryResult(scene: Scene, ids: IdGenerator, note: string, model?: string): FurnitureAssistanceResult {
-  const plan = suggestFurnitureLayout(scene.walls, scene.openings, ids);
+  const plan = suggestFurnitureLayout(scene.walls, scene.openings, ids, scene.areas);
   return { plan: { ...plan, furniture: scaleFurnitureToWalls(plan.furniture, scene.walls) }, mode: "geometry", model, note };
 }
 
@@ -40,7 +40,7 @@ export async function furnish(scene: Scene, options: FurnishOptions = {}): Promi
   }
   const providerLabel = status.provider === "gemini" ? "Gemini" : "Ollama";
 
-  const { rooms } = inferFurnitureRooms(scene.walls, scene.openings);
+  const { rooms } = inferFurnitureRooms(scene.walls, scene.openings, scene.areas);
   if (rooms.length === 0) {
     const error = new DomainError("VALIDATION", "The floor plan does not contain any enclosed rooms to furnish.");
     return ok(geometryResult(scene, ids, `${providerLabel} could not return a safe layout; used the local geometry-based guess (${error.message}).`));

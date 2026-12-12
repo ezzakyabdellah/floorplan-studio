@@ -9,11 +9,14 @@ export type GeneratedFloorPlan = {
   openings: Opening[];
   rooms: SolvedRoom[];
   warnings: string[];
+  /** The plan the layout was solved from (links, window counts); lets other engines redraw it. */
+  semantic?: SemanticFloorPlan;
 };
 
 export function makeGeneratedPlan(
   solved: SolvedFloorPlan,
   warnings: string[] = [],
+  semantic?: SemanticFloorPlan,
 ): GeneratedFloorPlan {
   return {
     name: "AI Generated Floor Plan",
@@ -21,6 +24,7 @@ export function makeGeneratedPlan(
     walls: solved.walls,
     openings: solved.openings,
     warnings: [...solved.warnings, ...warnings],
+    ...(semantic ? { semantic } : {}),
   };
 }
 

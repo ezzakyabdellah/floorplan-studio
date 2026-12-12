@@ -1,0 +1,303 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vision Lab · FloorPlan Studio</title><link rel="stylesheet" href="hud.css">
+<style>
+#left{display:grid;grid-template-rows:auto auto auto 1.4fr auto auto auto 0.55fr auto}
+#tiles{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:.5cqw;padding:.2cqh .8cqw;min-height:0}
+.tile{position:relative;border:1px solid var(--ln2);min-height:0}.tile span{position:absolute;left:.35cqw;top:.2cqh;font-size:.55cqw;color:#cfd6de;letter-spacing:.12em;z-index:1;background:rgba(6,9,13,.7);padding:0 .2cqw}
+.tile.on{border-color:var(--amb)}
+#hist{padding:.3cqh .8cqw}
+.hb{display:grid;grid-template-columns:4.2cqw 1fr 3.2cqw;gap:.5cqw;align-items:center;font-size:.62cqw;color:#9aa4b0;letter-spacing:.1em;line-height:1.9}
+.hb .b{height:.7cqh;background:var(--ln2);position:relative}.hb .b i{position:absolute;inset:0 auto 0 0;background:var(--amb);transition:width .6s}
+.hb .v{text-align:right;color:var(--amb)}
+.cap2{display:flex;justify-content:space-between;font-size:.58cqw;color:var(--dim);letter-spacing:.12em;padding:.5cqh .8cqw .2cqh;text-transform:uppercase}
+.critic{font-size:.68cqw;color:var(--mut);padding:.6cqh .8cqw .8cqh;letter-spacing:.06em}.critic b{color:#cfd6de;font-weight:400}.critic span{color:var(--red)}
+#lat{margin:0 .8cqw;min-height:0}
+</style></head><body>
+<div id="hud">
+  <div id="top">
+    <div class="logo"><div class="ic" id="logo"></div><div><h1 class="disp">FloorPlan Studio <b>//</b> Vision Lab</h1>
+      <div class="meta"><span class="live">LIVE</span> · on-device scan · <span id="date"></span></div></div></div>
+    <canvas id="tsp"></canvas>
+    <div class="kpis">
+      <div class="kpi"><div class="l">Plans scanned <span class="tag a">ONNX</span></div><div class="v"><span id="kPlans">0</span><small> / 40</small></div><canvas id="cPlans"></canvas></div>
+      <div class="kpi"><div class="l">Walls kept</div><div class="v a" id="kWalls">0</div><canvas id="cWalls"></canvas></div>
+      <div class="kpi"><div class="l">Inference</div><div class="v g"><span id="kLat">0</span><small> ms</small></div><canvas id="cLat"></canvas></div>
+      <div class="kpi"><div class="l">Dropped <span class="tag r">sanitize</span></div><div class="v r" id="kDrop">0</div><canvas id="cDrop"></canvas></div>
+    </div>
+  </div>
+
+  <div id="chips"></div>
+
+  <div id="main">
+    <div class="pn" id="left">
+      <div class="ph">Inference · onnxruntime-web <span class="r"><span class="tag">512 × 512</span></span></div>
+      <div class="tabs" id="tabs"><span>01 background</span><span>02 wall</span><span>03 door</span><span>04 window</span></div>
+      <div class="sub">logit maps · 4 classes · raw scores, not percentages</div>
+      <div id="tiles"><div class="tile cw"><span>BACKGROUND</span><canvas id="t0"></canvas></div><div class="tile cw"><span>WALL</span><canvas id="t1"></canvas></div>
+        <div class="tile cw"><span>DOOR</span><canvas id="t2"></canvas></div><div class="tile cw"><span>WINDOW</span><canvas id="t3"></canvas></div></div>
+      <div class="cap2"><span>argmax · pixel share</span><span id="argState">waiting</span></div>
+      <div id="hist"></div>
+      <div class="cap2"><span>inference latency</span><span id="latNow">— ms</span></div>
+      <div id="lat" class="cw"><canvas id="cLat2"></canvas></div>
+      <div class="critic"><b>SANITIZE DROPS:</b> <span>specks with no wall evidence</span> · orphan openings · micro-pieces</div>
+    </div>
+
+    <div class="pn" id="net">
+      <div class="ph">Raster → mask → vector stack · <span id="planName">plan #1</span>
+        <span class="r"><span class="blink">●</span> beam active <i>·</i> <span id="stageName">LETTERBOX</span></span></div>
+      <div class="sub">3 layers · class mask · centre-line segments · junction snap · letterbox reversed to feet</div>
+      <div id="netc" class="cw"><canvas id="stk"></canvas>
+        <div class="co" id="co1" style="left:3%;top:3%"><div class="t"><b>01</b>Letterbox <em id="co1m">…</em></div><div class="s"><span>512 × 512 · gray pad</span><span class="a">SCALE KEPT</span></div></div>
+        <div class="co" id="co2" style="right:3%;top:3%"><div class="t"><b>02</b>Logits <em id="co2m">…</em></div><div class="s"><span>4 score maps</span><span class="a" id="co2s">WAITING</span></div></div>
+        <div class="co" id="co3" style="left:3%;bottom:3%"><div class="t"><b>03</b>Sanitize <em id="co3m">…</em></div><div class="s"><span id="co3a">dropped 0 · snapped 0</span><span class="a" id="co3s">ARMED</span></div></div>
+        <div class="co r" id="co4" style="right:3%;bottom:3%"><div class="t"><b>04</b>No-evidence gate</div><div class="s"><span>AUTO-DROP ARMED</span><span class="r">MASK CHECK</span></div></div>
+      </div>
+      <div class="foot"><span><i class="d"></i><span id="fW">WALLS 0</span></span><span><i class="d"></i><span id="fO">OPENINGS 0</span></span>
+        <span><i class="d r"></i><span id="fD">DROPPED 0</span></span><span><i class="d m"></i><span id="fS">SNAPPED 0</span></span><span class="rt" id="fG">STAGE 1 / 7</span></div>
+      <div class="prog"><i id="fProg" style="width:0"></i></div>
+    </div>
+
+    <div class="pn" id="log">
+      <div class="ph">Vision crew // segments &amp; drop log</div>
+      <div id="logl"><div id="logi"></div></div>
+      <div class="ddb"><div class="h">NOISE: <b id="nNow" style="color:#fff">0</b><span id="nMsg">CLEAN</span></div><canvas id="cNoise"></canvas></div>
+    </div>
+  </div>
+
+  <div id="bot"><span class="me">FloorPlan Studio</span><span>demo run · procedural plans · simulated data</span><a href="index.html">← all animations</a>
+    <span class="rt">pipeline: letterbox · tensor · onnx · argmax · segments · sanitize · feet · on-device</span></div>
+</div>
+
+<script src="hud.js"></script>
+<script>
+const H = HUD, { $, set, rnd, rr, ri, pick, fmt, lerp, clamp } = H;
+$("#logo").innerHTML = H.LOGO;
+const STAGES = [["Letterbox", 1.6], ["Tensor", 1.4], ["Infer", 3.4], ["Argmax", 1.4], ["Segments", 2.4], ["Sanitize", 2.4], ["Feet", 1.6]];
+const HOLD = 2.2, PLANS = 40, FT_W = 42;
+$("#chips").innerHTML = STAGES.map((s, i) => `<div class="chip" id="ch${i}"><div class="h"><span>${String(i + 1).padStart(2, "0")}</span><span class="st">QUEUED</span></div><div class="n disp">${s[0]}</div><div class="pb"><i></i></div></div>`).join("");
+const CLS = [["BG", 0.865], ["WALL", 0.102], ["DOOR", 0.012], ["WINDOW", 0.021]];
+$("#hist").innerHTML = CLS.map((c, i) => `<div class="hb"><span>${c[0]}</span><div class="b"><i id="hb${i}" style="width:0"></i></div><span class="v" id="hv${i}">0.0%</span></div>`).join("");
+
+/* ---------- procedural plan (unit coords: u 0..1, v 0..0.72) ---------- */
+let plan;
+function genPlan(n) {
+  const walls = [], doors = [], windows = [], V = 0.72;
+  walls.push([0, 0, 1, 0], [1, 0, 1, V], [1, V, 0, V], [0, V, 0, 0]);
+  (function split(x0, y0, x1, y1, d) {
+    const w = x1 - x0, h = y1 - y0;
+    if (d > 2 || (w < 0.34 && h < 0.3)) return;
+    const vert = w / 0.72 > h / 0.5 ? true : rnd() < 0.3;
+    if (vert && w >= 0.34) {
+      const x = x0 + w * rr(0.38, 0.62), g = y0 + h * rr(0.2, 0.7), gw = rr(0.055, 0.08);
+      walls.push([x, y0, x, g], [x, g + gw, x, y1]); doors.push([x, g, x, g + gw]);
+      split(x0, y0, x, y1, d + 1); split(x, y0, x1, y1, d + 1);
+    } else if (h >= 0.3) {
+      const y = y0 + h * rr(0.38, 0.62), g = x0 + w * rr(0.2, 0.7), gw = rr(0.055, 0.08);
+      walls.push([x0, y, g, y], [g + gw, y, x1, y]); doors.push([g, y, g + gw, y]);
+      split(x0, y0, x1, y, d + 1); split(x0, y, x1, y1, d + 1);
+    }
+  })(0, 0, 1, V, 0);
+  for (let k = 0; k < 4; k++) { const u = rr(0.12, 0.8), ww = rr(0.05, 0.11); windows.push(k % 2 ? [u, V, u + ww, V] : [u, 0, u + ww, 0]); }
+  windows.push([1, rr(0.15, 0.45), 1, 0]); windows[4][3] = windows[4][1] + 0.1;
+  doors.push([rr(0.3, 0.6), V, 0, V]); doors[doors.length - 1][2] = doors[doors.length - 1][0] + 0.07;
+  // vector draft: jittered ends (snap later) + specks (dropped later)
+  const segs = walls.map((w) => { const j = rnd() < 0.45; return { w, kind: "wall", jit: j ? rr(0.012, 0.025) : 0 }; });
+  doors.forEach((d) => segs.push({ w: d, kind: "door", jit: 0 }));
+  windows.forEach((d) => segs.push({ w: d, kind: "window", jit: 0 }));
+  const specks = Array.from({ length: ri(2, 4) }, () => { const u = rr(0.1, 0.9), v = rr(0.08, 0.64), l = rr(0.02, 0.05), hz = rnd() < 0.5; return { w: [u, v, u + (hz ? l : 0), v + (hz ? 0 : l)], kind: "speck", jit: 0 }; });
+  // mask cells sampled along every element
+  const cells = [];
+  const sample = (s, cls, pct = 1) => { const [a, b, c, d] = s, L = Math.hypot(c - a, d - b), n = Math.max(2, Math.round(L / 0.011)); for (let i = 0; i <= n; i++) if (rnd() < pct) cells.push({ u: lerp(a, c, i / n) + rr(-.004, .004), v: lerp(b, d, i / n) + rr(-.004, .004), cls }); };
+  walls.forEach((w) => sample(w, 1)); doors.forEach((w) => sample(w, 2)); windows.forEach((w) => sample(w, 3)); specks.forEach((s) => sample(s.w, 1, 0.8));
+  const noise = Array.from({ length: 260 }, () => [rnd(), rr(-0.14, 0.86), rnd()]);
+  return { n, walls, doors, windows, segs, specks, cells, noise, V };
+}
+
+/* ---------- logit tiles (rendered once per plan) ---------- */
+function drawTiles() {
+  [0, 1, 2, 3].forEach((c) => {
+    const cv = $("#t" + c), { x, w, h } = H.fit(cv); x.clearRect(0, 0, w, h);
+    const S = Math.min(w, h * 1.39), ox = (w - S) / 2, oy = (h - S * 0.72) / 2;
+    const T = (u, v) => [ox + u * S, oy + v * S];
+    x.fillStyle = c === 0 ? "rgba(255,194,26,.55)" : "#05070a"; x.fillRect(0, 0, w, h);
+    x.filter = "blur(2.2px)"; x.lineCap = "round";
+    const list = c === 0 ? plan.walls.concat(plan.doors, plan.windows) : c === 1 ? plan.walls.concat(plan.specks.map((s) => s.w)) : c === 2 ? plan.doors : plan.windows;
+    x.strokeStyle = c === 0 ? "#05070a" : c === 1 ? "#ffc21a" : c === 2 ? "#36e27d" : "#38d6ff"; x.lineWidth = c === 0 ? 5 : 4;
+    list.forEach(([a, b, cc, d]) => { x.beginPath(); x.moveTo(...T(a, b)); x.lineTo(...T(cc, d)); x.stroke(); });
+    x.filter = "none";
+    tileImg[c] = x.getImageData(0, 0, cv.width, cv.height);
+  });
+}
+const tileImg = [];
+function revealTiles(p) {
+  [0, 1, 2, 3].forEach((c) => {
+    const cv = $("#t" + c), x = cv.getContext("2d"); if (!tileImg[c]) return;
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cv.width, cv.height);
+    x.putImageData(tileImg[c], 0, 0, 0, 0, Math.floor(cv.width * p), cv.height);
+    if (p > 0 && p < 1) { x.fillStyle = "rgba(255,240,200,.9)"; x.fillRect(Math.floor(cv.width * p), 0, 2, cv.height); }
+  });
+}
+
+/* ---------- 3-layer stack renderer ---------- */
+let stage = 0, sT = 0, holdT = 0, cx, cy, S, yaw = 0, tilt = 0.62;
+const LAYER = [0.52, 0, -0.52];
+function P(u, v, L) {
+  const X = (u - 0.5) * 1.0, Z = (v - 0.36) * 1.0, Y = LAYER[L];
+  const ca = Math.cos(yaw), sa = Math.sin(yaw), cb = Math.cos(tilt), sb = Math.sin(tilt);
+  const x1 = X * ca + Z * sa, z1 = -X * sa + Z * ca, y1 = Y * cb - z1 * sb, z2 = Y * sb + z1 * cb, k = 3 / (3 + z2);
+  return [cx + x1 * S * k, cy + y1 * S * k, k];
+}
+const prog = () => stage >= STAGES.length ? 1 : clamp(sT / STAGES[stage][1], 0, 1);
+const done = (i) => stage > i, at = (i) => stage === i;
+const flags = [];
+function quad(x, L, u0, v0, u1, v1) { const a = P(u0, v0, L), b = P(u1, v0, L), c = P(u1, v1, L), d = P(u0, v1, L); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.lineTo(c[0], c[1]); x.lineTo(d[0], d[1]); x.closePath(); }
+function seg(x, L, s, j = 0) { const [a, b, c, d] = s; const dx = c - a, dy = d - b, l = Math.hypot(dx, dy) || 1; const p1 = P(a + (dx / l) * j, b + (dy / l) * j, L), p2 = P(c - (dx / l) * j, d - (dy / l) * j, L); x.beginPath(); x.moveTo(p1[0], p1[1]); x.lineTo(p2[0], p2[1]); x.stroke(); return [p1, p2]; }
+
+H.frame((dt, t) => {
+  if (!plan) return;
+  const { x, w, h } = H.fit($("#stk")); x.clearRect(0, 0, w, h);
+  cx = w * 0.5; cy = h * 0.5; S = Math.min(w * 0.56, h * 0.62);
+  yaw = Math.sin(t * 0.12) * 0.32 - 0.12;
+  const g = x.createRadialGradient(cx, cy, 0, cx, cy, S * 0.8); g.addColorStop(0, "rgba(255,176,0,.10)"); g.addColorStop(1, "rgba(255,176,0,0)"); x.fillStyle = g; x.fillRect(0, 0, w, h);
+  const V = plan.V, beam = at(2) ? prog() : done(2) ? 1.01 : -1;
+  // connectors between layers
+  x.setLineDash([3, 5]); x.strokeStyle = "rgba(255,194,26,.25)"; x.lineWidth = 1;
+  [[0, -0.14], [1, -0.14], [1, 0.86], [0, 0.86]].forEach(([u, v]) => { const a = P(u, v, 0), b = P(u, v, 2); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); });
+  x.setLineDash([]);
+  // ---- layer 0: raster ----
+  const lb = at(0) ? prog() : 1;
+  quad(x, 0, 0, -0.14 * lb, 1, V + 0.14 * lb); x.fillStyle = "rgba(42,50,60,.75)"; x.fill();
+  quad(x, 0, 0, 0, 1, V); x.fillStyle = "rgba(14,20,27,.95)"; x.fill(); x.strokeStyle = "rgba(255,194,26,.35)"; x.stroke();
+  x.fillStyle = "rgba(160,170,180,.35)"; plan.noise.forEach(([u, v, r]) => { if (v < 0 || v > V) return; const p = P(u, v, 0); x.fillRect(p[0], p[1], 1 + r, 1 + r); });
+  x.strokeStyle = beam >= 0 ? "rgba(200,210,220,.55)" : "rgba(200,210,220,.4)"; x.lineWidth = 3; x.lineCap = "square";
+  plan.walls.forEach((s) => seg(x, 0, s)); x.lineWidth = 1.2; plan.windows.forEach((s) => seg(x, 0, s));
+  plan.specks.forEach((s) => { x.lineWidth = 2; seg(x, 0, s.w); });
+  if (done(0)) { // tensor dot-matrix
+    const a = at(1) ? prog() : 0.35; x.globalAlpha = a * 0.7;
+    for (let i = 0; i < 26; i++) for (let j = 0; j < 26; j++) { const p = P(i / 25, -0.14 + (j / 25), 0); x.fillStyle = ["#ff3b5c", "#36e27d", "#38d6ff"][(i + j) % 3]; x.fillRect(p[0], p[1], 1.4, 1.4); }
+    x.globalAlpha = 1;
+  }
+  // ---- layer 1: class mask ----
+  quad(x, 1, 0, -0.14, 1, 0.86); x.fillStyle = "rgba(10,14,19,.55)"; x.fill(); x.strokeStyle = "rgba(255,194,26,.22)"; x.stroke();
+  if (beam > 0) {
+    const solid = done(3) ? 1 : at(3) ? 0.45 + 0.55 * prog() : 0.45;
+    x.globalCompositeOperation = "lighter";
+    plan.cells.forEach((c) => { if (c.u > beam) return; const p = P(c.u, c.v, 1); const s = 2.6 * p[2]; x.fillStyle = c.cls === 1 ? `rgba(255,194,26,${solid})` : c.cls === 2 ? `rgba(54,226,125,${solid})` : `rgba(56,214,255,${solid})`; x.fillRect(p[0] - s / 2, p[1] - s / 2, s, s); });
+    x.globalCompositeOperation = "source-over";
+  }
+  if (beam >= 0 && beam <= 1) [0, 1].forEach((L) => { const a = P(beam, -0.14, L), b = P(beam, 0.86, L); x.strokeStyle = "rgba(255,240,200,.95)"; x.lineWidth = 2; x.shadowColor = "#ffc21a"; x.shadowBlur = 14; x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); x.shadowBlur = 0; });
+  // ---- layer 2: vectors ----
+  quad(x, 2, 0, -0.14, 1, 0.86); x.fillStyle = "rgba(10,14,19,.35)"; x.fill(); x.strokeStyle = "rgba(255,194,26,.3)"; x.stroke();
+  if (done(3)) {
+    const n = plan.segs.length + plan.specks.length, shown = at(4) ? Math.floor(n * prog()) : n;
+    const snap = done(5) ? 1 : at(5) ? clamp(prog() * 1.6, 0, 1) : 0;
+    const all = plan.segs.concat(plan.specks);
+    x.lineCap = "round";
+    all.slice(0, shown).forEach((sg) => {
+      if (sg.kind === "speck") {
+        if (done(5)) return;
+        const fade = at(5) ? 1 - prog() : 1; x.strokeStyle = at(5) ? `rgba(255,59,92,${fade})` : "rgba(255,194,26,.9)"; x.lineWidth = 2; seg(x, 2, sg.w); return;
+      }
+      x.strokeStyle = sg.kind === "wall" ? "#ffc21a" : sg.kind === "door" ? "#36e27d" : "#38d6ff";
+      x.lineWidth = sg.kind === "wall" ? 2.4 : 2; x.shadowColor = x.strokeStyle; x.shadowBlur = 6;
+      const [p1, p2] = seg(x, 2, sg.w, sg.jit * (1 - snap)); x.shadowBlur = 0;
+      if (sg.kind === "wall") { x.fillStyle = "#fff6d0"; [p1, p2].forEach((p) => { x.beginPath(); x.arc(p[0], p[1], 2, 0, 7); x.fill(); }); }
+      if (sg.jit && at(5) && snap > 0.2 && snap < 1) { x.strokeStyle = `rgba(255,230,150,${1 - snap})`; x.lineWidth = 1; x.beginPath(); x.arc(p1[0], p1[1], 10 * snap + 2, 0, 7); x.stroke(); }
+    });
+    if (done(5) || at(6)) { // dimensions in feet
+      const a = at(6) ? prog() : 1; x.globalAlpha = a; x.fillStyle = "#ffe08a"; x.font = `${Math.max(10, S * 0.022)}px Consolas`; x.textAlign = "center";
+      const top = P(0.5, -0.06, 2), side = P(1.07, V / 2, 2);
+      x.fillText(`${FT_W}'-0"`, top[0], top[1]); x.fillText(`${Math.round(FT_W * V)}'-${(plan.n * 7) % 12}"`, side[0], side[1]);
+      x.strokeStyle = "rgba(255,224,138,.6)"; x.lineWidth = 1; seg(x, 2, [0, -0.03, 1, -0.03]); x.globalAlpha = 1;
+    }
+  }
+  // layer labels
+  x.font = `${Math.max(9, S * 0.017)}px Consolas`; x.textAlign = "right"; x.fillStyle = "#8a95a2";
+  [["RASTER · 512²", 0], ["MASK · ARGMAX", 1], ["VECTORS · FT", 2]].forEach(([l, L]) => { const p = P(0, 0.86, L); x.fillText(l, p[0] - 10, p[1]); });
+  // leader lines to callouts
+  const cr = $("#stk").getBoundingClientRect();
+  [["#co1", P(0, -0.14, 0)], ["#co2", P(1, -0.14, 1)], ["#co3", P(0.1, 0.5, 2)], ["#co4", P(0.9, 0.6, 2)]].forEach(([id, p], i) => {
+    const r = $(id).getBoundingClientRect(), above = r.bottom - cr.top < p[1];
+    const ax = clamp(p[0], r.left - cr.left + 10, r.right - cr.left - 10), ay = above ? r.bottom - cr.top : r.top - cr.top;
+    x.strokeStyle = i === 3 ? H.RED : H.AMB; x.globalAlpha = .7; x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(ax, p[1] + (ay - p[1]) * .35); x.lineTo(ax, ay); x.stroke();
+    x.fillStyle = x.strokeStyle; x.fillRect(ax - 2.5, ay - 2.5, 5, 5); x.fillRect(p[0] - 2.5, p[1] - 2.5, 5, 5); x.globalAlpha = 1;
+  });
+  // drop flags
+  x.font = `${Math.max(9, S * 0.017)}px Consolas`; x.textAlign = "left"; x.textBaseline = "middle";
+  for (let k = flags.length - 1; k >= 0; k--) {
+    const f = flags[k]; f.t += dt; if (f.t > 2.4) { flags.splice(k, 1); continue; }
+    const p = P(f.u, f.v, 2), fx = p[0] + 22, fy = p[1] - 16, tw = x.measureText(f.text).width + 12;
+    x.globalAlpha = Math.min(1, f.t * 4, (2.4 - f.t) * 2); x.strokeStyle = H.RED; x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(fx, fy); x.stroke();
+    x.fillStyle = "rgba(255,59,92,.9)"; x.fillRect(fx, fy - 8, tw, 16); x.fillStyle = "#fff"; x.fillText(f.text, fx + 6, fy + 1); x.globalAlpha = 1;
+  }
+  x.textBaseline = "alphabetic";
+  if (at(2)) revealTiles(prog());
+});
+
+/* ---------- simulation ---------- */
+const log = H.Log($("#logi"), 30);
+const st = { plans: 0, walls: 0, open: 0, drop: 0, snap: 0, lat: [], hist: { p: [], w: [], d: [], n: [], tsp: [] } };
+let pw = 0, po = 0, pd = 0, ps = 0, latNow = 0;
+function newPlan() {
+  plan = genPlan(st.plans + 1); stage = 0; sT = 0; holdT = 0; pw = po = pd = ps = 0;
+  set("#planName", "plan #" + plan.n);
+  STAGES.forEach((_, i) => { const c = $("#ch" + i); c.classList.remove("lock", "flash"); c.querySelector(".st").textContent = "QUEUED"; c.querySelector(".pb i").style.width = "0"; });
+  CLS.forEach((_, i) => { $("#hb" + i).style.width = "0"; set("#hv" + i, "0.0%"); });
+  ["1", "2", "3"].forEach((k) => set("#co" + k + "m", "…")); set("#co2s", "WAITING"); set("#co3a", "dropped 0 · snapped 0"); set("#co3s", "ARMED"); set("#argState", "waiting");
+  drawTiles(); revealTiles(0);
+  log.push({ id: "LOAD", tx: `plan #${plan.n} · ${pick(["scan.jpg", "brochure.png", "listing.jpg", "sketch.png"])} · ${ri(1100, 2600)}×${ri(800, 1700)}`, st: "QUEUED", stc: "t" });
+}
+function enter(i) {
+  const name = STAGES[i][0];
+  if (i === 0) log.push({ id: "LBOX", tx: "scaled + padded to 512×512", st: "OK", stc: "k", sb: `scale ${rr(0.2, 0.45).toFixed(3)} · pad ${ri(40, 120)} px gray · kept to undo later` });
+  if (i === 1) log.push({ id: "TNSR", tx: "RGB / 255 → CHW float32", st: "OK", stc: "k", sb: "tensor [1, 3, 512, 512] · 786,432 numbers" });
+  if (i === 2) { latNow = ri(140, 260); log.push({ id: "ONNX", tx: "segmentation model · wasm worker", st: "RUN", stc: "t", sb: "4 logit maps: background · wall · door · window" }); }
+  if (i === 3) { log.push({ id: "ARGM", tx: "highest class wins per pixel", st: "OK", stc: "k", sb: `inference ${latNow} ms · confidence margin 0.5` }); set("#argState", "argmax ✓"); revealTiles(1); set("#co2m", "✓"); set("#co2s", latNow + " MS"); CLS.forEach((c, k) => { const v = c[1] * rr(.85, 1.15); $("#hb" + k).style.width = Math.min(100, v * (k ? 600 : 100)) + "%"; set("#hv" + k, (v * 100).toFixed(1) + "%"); }); }
+  if (i === 4) log.push({ id: "SEGS", tx: "blobs thinned to centre-lines", st: "RUN", stc: "t", sb: `${plan.segs.length + plan.specks.length} raw segments · noisy ends · specks included` });
+  if (i === 6) log.push({ id: "FEET", tx: "letterbox reversed · px → ft", st: "OK", stc: "k", sb: `plan width ${FT_W}'-0" · walls carry openings` });
+  const c = $("#ch" + i); c.querySelector(".st").textContent = "RUNNING";
+  if (i > 0) { const p = $("#ch" + (i - 1)); p.classList.add("lock", "flash"); p.querySelector(".st").textContent = "DONE ✓"; }
+  if (i === 1) set("#co1m", "✓");
+}
+H.every(0.05, () => {
+  if (!plan) return;
+  if (stage >= STAGES.length) {
+    holdT += 0.05;
+    if (holdT > HOLD) { st.plans++; if (st.plans >= PLANS) { st.plans = 0; st.walls = st.open = st.drop = st.snap = 0; } newPlan(); enter(0); }
+    return;
+  }
+  sT += 0.05;
+  const c = $("#ch" + stage); c.querySelector(".pb i").style.width = prog() * 100 + "%";
+  // per-element events while segmenting / sanitizing
+  if (at(4)) { const n = plan.segs.length; while (pw < Math.floor(n * prog())) { const sg = plan.segs[pw++]; if (rnd() < (sg.kind === "wall" ? .35 : .55)) log.push({ id: "#" + String(pw).padStart(3, "0"), tx: `${sg.kind} ${(Math.hypot(sg.w[2] - sg.w[0], sg.w[3] - sg.w[1]) * FT_W).toFixed(1)} ft`, st: "FOUND", stc: "t", sb: sg.jit ? "end gap " + (sg.jit * FT_W).toFixed(2) + " ft · snap pending" : sg.kind === "wall" ? "mask evidence ok" : "attach to nearest wall" }); } }
+  if (at(5)) {
+    while (pd < Math.floor(plan.specks.length * clamp(prog() * 1.4, 0, 1))) { const s = plan.specks[pd++]; st.drop++; flags.push({ u: s.w[0], v: s.w[1], text: "DROP · NO WALL EVIDENCE", t: 0 }); log.push({ id: "DROP", tx: `speck ${(Math.hypot(s.w[2] - s.w[0], s.w[3] - s.w[1]) * FT_W).toFixed(1)} ft`, cls: "hot", sb: "segment with no wall pixels under it" }); }
+    const jit = plan.segs.filter((s) => s.jit); while (ps < Math.floor(jit.length * clamp(prog() * 1.6, 0, 1))) { ps++; st.snap++; if (rnd() < .5) log.push({ id: "SNAP", tx: "near-touching ends joined", st: "FIXED", stc: "k", sb: "connectWallsAtCrossings · collinear pieces merged" }); }
+    set("#co3a", `dropped ${pd} · snapped ${ps}`);
+  }
+  if (sT >= STAGES[stage][1]) {
+    if (stage === 5) { set("#co3m", "✓"); set("#co3s", "CLEAN"); }
+    if (stage === 6) { const wc = plan.walls.length, oc = plan.doors.length + plan.windows.length; st.walls += wc; st.open += oc; log.push({ id: "PLAN", tx: `#${plan.n} → ${wc} walls · ${oc} openings`, st: "✓", stc: "k", cls: "lock", sb: "editable plan, same as hand-drawn" }); const p = $("#ch6"); p.classList.add("lock", "flash"); p.querySelector(".st").textContent = "DONE ✓"; }
+    stage++; sT = 0; if (stage < STAGES.length) enter(stage);
+  }
+});
+H.every(0.25, () => {
+  const hs = st.hist; hs.p.push(ri(2, 10)); hs.w.push(st.walls); hs.d.push(ri(0, pd + 2)); hs.n.push(plan ? plan.specks.length - pd : 0); hs.tsp.push(rr(0.3, 1) * (stage === 2 ? 1 : 0.4));
+  if (stage === 2 || !st.lat.length) st.lat.push(latNow || ri(150, 240)); else st.lat.push(st.lat[st.lat.length - 1] + rr(-6, 6));
+  for (const k in hs) if (hs[k].length > 60) hs[k].shift(); if (st.lat.length > 60) st.lat.shift();
+  set("#kPlans", st.plans); set("#kWalls", st.walls); set("#kLat", Math.round(st.lat[st.lat.length - 1])); set("#kDrop", st.drop);
+  H.spark($("#cPlans"), hs.p, { bars: true, min: 0 }); H.spark($("#cWalls"), hs.w, { fill: true }); H.spark($("#cLat"), st.lat, { color: H.GRN, fill: true }); H.spark($("#cDrop"), hs.d, { bars: true, color: H.RED, min: 0 });
+  H.spark($("#tsp"), hs.tsp, { lw: 1 }); H.spark($("#cLat2"), st.lat, { color: H.GRN, fill: true, min: 100, max: 300, ref: 250 });
+  H.spark($("#cNoise"), hs.n, { color: H.RED, fill: true, min: 0, max: 5 });
+  set("#latNow", Math.round(st.lat[st.lat.length - 1]) + " ms"); set("#nNow", plan ? plan.specks.length - pd : 0); set("#nMsg", plan && plan.specks.length - pd > 0 && stage < 6 ? "SPECKS IN DRAFT" : "CLEAN");
+  set("#fW", "WALLS " + st.walls); set("#fO", "OPENINGS " + st.open); set("#fD", "DROPPED " + st.drop); set("#fS", "SNAPPED " + st.snap);
+  set("#fG", `STAGE ${Math.min(stage + 1, 7)} / 7`); $("#fProg").style.width = ((Math.min(stage, 7) + (stage < 7 ? prog() : 0)) / 7) * 100 + "%";
+  set("#stageName", stage < 7 ? STAGES[stage][0].toUpperCase() : "COMPLETE");
+  set("#date", new Date().toDateString().slice(4, 10).toUpperCase());
+  [...$("#tabs").children].forEach((t, i) => t.classList.toggle("on", stage >= 2 && i === Math.floor(H.lerp(0, 4, (performance.now() / 1800) % 1))));
+  document.querySelectorAll(".tile").forEach((t, i) => t.classList.toggle("on", [...$("#tabs").children][i].classList.contains("on")));
+});
+addEventListener("keydown", (e) => { if (e.key === "r") { log.clear(); newPlan(); enter(0); } });
+addEventListener("resize", () => { if (plan) { drawTiles(); revealTiles(stage > 2 ? 1 : 0); } });
+newPlan(); enter(0);
+</script></body></html>

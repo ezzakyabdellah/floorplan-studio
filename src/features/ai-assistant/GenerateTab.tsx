@@ -3,12 +3,23 @@ import { AlertTriangle, ClipboardPaste, Loader2, Sparkles, Square } from "lucide
 import { describeAiError } from "../../domain/assistant/errorMessages";
 import type { GeneratedFloorPlan } from "../../domain/layout/generatedPlan";
 import type { RetryLimitDetails } from "../../services/ai/aiClient";
+import { generateFloorPlanFromArchlang, generateFloorPlanHybrid } from "../../services/archlangGenerationService";
 import { BRIEF_MAX_LENGTH, generateFloorPlanFromPrompt, parsePastedPlan } from "../../services/floorPlanGenerationService";
 import { useFloorPlanStore } from "../../state/floorPlanStore";
 import { Button } from "../../shared/ui/Button";
 import { cn } from "../../shared/ui/cn";
 
 type Mode = "describe" | "paste";
+/**
+ * structured = JSON passes + layout solver; hybrid = the same, then drawn and checked through the ArchLang compiler;
+ * archlang = the model writes ArchLang itself and the compiler checks it.
+ */
+type Engine = "structured" | "hybrid" | "archlang";
+const ENGINES: Record<Engine, { label: string; hint: string }> = {
+  structured: { label: "Room solver", hint: "The model plans rooms and links; a solver draws the layout" },
+  hybrid: { label: "Solver + ArchLang", hint: "The solver lays out the rooms, then ArchLang draws and checks the plan" },
+  archlang: { label: "ArchLang", hint: "The model writes ArchLang; its compiler checks and draws the plan" },
+};
 type Retry = { details: RetryLimitDetails; resolve: (keepTrying: boolean) => void };
 
 const MAX_LOG_LINES = 8;
@@ -17,6 +28,7 @@ const MAX_LOG_LINES = 8;
 export function GenerateTab() {
   const importPlan = useFloorPlanStore((s) => s.importPlan);
   const [mode, setMode] = useState<Mode>("describe");
+  const [engine, setEngine] = useState<Engine>("structured");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState<string[]>([]);
@@ -37,13 +49,19 @@ export function GenerateTab() {
     setError(null);
     setResult(null);
     setLog([]);
-    const response = await generateFloorPlanFromPrompt(text, {
+    const onChunk = (chunk: string) => setLog((lines) => [...lines, ...chunk.split("\n").filter((l) => l.trim())].slice(-MAX_LOG_LINES));
+    // After five failed attempts the user decides whether to keep going.
+    const solverOptions = {
       signal: controller.current.signal,
-      onChunk: (chunk) =>
-        setLog((lines) => [...lines, ...chunk.split("\n").filter((l) => l.trim())].slice(-MAX_LOG_LINES)),
-      // After five failed attempts the user decides whether to keep going.
-      onRetryLimit: (details) => new Promise<boolean>((resolve) => setRetry({ details, resolve })),
-    });
+      onChunk,
+      onRetryLimit: (details: RetryLimitDetails) => new Promise<boolean>((resolve) => setRetry({ details, resolve })),
+    };
+    const response =
+      engine === "archlang"
+        ? await generateFloorPlanFromArchlang(text, { signal: controller.current.signal, onChunk })
+        : engine === "hybrid"
+          ? await generateFloorPlanHybrid(text, solverOptions)
+          : await generateFloorPlanFromPrompt(text, solverOptions);
     controller.current = null;
     setRetry(null);
     setBusy(false);
@@ -84,6 +102,24 @@ export function GenerateTab() {
           </button>
         ))}
       </div>
+
+      {mode === "describe" ? (
+        <div role="group" aria-label="Generation engine" className="grid grid-cols-3 gap-1 rounded-lg border border-line bg-black/25 p-0.5">
+          {(Object.keys(ENGINES) as Engine[]).map((e) => (
+            <button
+              key={e}
+              type="button"
+              aria-pressed={engine === e}
+              disabled={busy}
+              onClick={() => setEngine(e)}
+              title={ENGINES[e].hint}
+              className={cn("rounded-md px-2 py-1 text-[11px] font-medium", engine === e ? "bg-accent/15 text-accent" : "text-slate-400 hover:text-slate-200")}
+            >
+              {ENGINES[e].label}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       <label className="block space-y-1 text-[11px] text-slate-400">
         {mode === "describe" ? "Describe the rooms and dimensions you want" : "Semantic floor plan (JSON)"}
